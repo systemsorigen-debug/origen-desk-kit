@@ -1,0 +1,197 @@
+{
+ "actions": [],
+ "autoname": "field:theme_name",
+ "creation": "2026-09-12 20:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "theme_name",
+  "section_break_colors",
+  "primary_color",
+  "accent_color",
+  "column_break_colors",
+  "navbar_background",
+  "sidebar_background",
+  "page_background",
+  "text_color",
+  "section_break_status_colors",
+  "success_color",
+  "warning_color",
+  "danger_color",
+  "section_break_branding",
+  "logo",
+  "logo_dark",
+  "favicon",
+  "section_break_typography",
+  "font_family",
+  "column_break_typography",
+  "density",
+  "section_break_layout",
+  "layout_config",
+  "section_break_advanced",
+  "custom_css"
+ ],
+ "fields": [
+  {
+   "fieldname": "theme_name",
+   "fieldtype": "Data",
+   "label": "Theme Name",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "section_break_colors",
+   "fieldtype": "Section Break",
+   "label": "Colors"
+  },
+  {
+   "fieldname": "primary_color",
+   "fieldtype": "Color",
+   "label": "Primary Color"
+  },
+  {
+   "fieldname": "accent_color",
+   "fieldtype": "Color",
+   "label": "Accent Color"
+  },
+  {
+   "fieldname": "column_break_colors",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "navbar_background",
+   "fieldtype": "Color",
+   "label": "Navbar Background"
+  },
+  {
+   "fieldname": "sidebar_background",
+   "fieldtype": "Color",
+   "label": "Sidebar Background"
+  },
+  {
+   "fieldname": "page_background",
+   "fieldtype": "Color",
+   "label": "Page Background"
+  },
+  {
+   "fieldname": "text_color",
+   "fieldtype": "Color",
+   "label": "Text Color"
+  },
+  {
+   "fieldname": "section_break_status_colors",
+   "fieldtype": "Section Break",
+   "label": "Status Colors (optional — leave blank to use Frappe's own)",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "success_color",
+   "fieldtype": "Color",
+   "label": "Success Color"
+  },
+  {
+   "fieldname": "warning_color",
+   "fieldtype": "Color",
+   "label": "Warning Color"
+  },
+  {
+   "fieldname": "danger_color",
+   "fieldtype": "Color",
+   "label": "Danger Color"
+  },
+  {
+   "fieldname": "section_break_branding",
+   "fieldtype": "Section Break",
+   "label": "Branding"
+  },
+  {
+   "fieldname": "logo",
+   "fieldtype": "Attach Image",
+   "label": "Logo"
+  },
+  {
+   "fieldname": "logo_dark",
+   "fieldtype": "Attach Image",
+   "label": "Logo (Dark Mode)"
+  },
+  {
+   "fieldname": "favicon",
+   "fieldtype": "Attach Image",
+   "label": "Favicon"
+  },
+  {
+   "fieldname": "section_break_typography",
+   "fieldtype": "Section Break",
+   "label": "Typography & Density"
+  },
+  {
+   "fieldname": "font_family",
+   "fieldtype": "Select",
+   "label": "Font Family",
+   "options": "Default (System Font)\nInter\nRoboto\nOpen Sans\nLato\nPoppins\nSource Sans 3\nNunito\nWork Sans\nIBM Plex Sans",
+   "default": "Default (System Font)"
+  },
+  {
+   "fieldname": "column_break_typography",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "density",
+   "fieldtype": "Select",
+   "label": "Density",
+   "options": "Compact\nComfortable\nSpacious",
+   "default": "Comfortable"
+  },
+  {
+   "fieldname": "section_break_layout",
+   "fieldtype": "Section Break",
+   "label": "Layout"
+  },
+  {
+   "fieldname": "layout_config",
+   "fieldtype": "JSON",
+   "label": "Layout Config",
+   "default": "{}",
+   "description": "Written by the visual Customize Desk editor. schema_version-tagged — see layout_schema.py."
+  },
+  {
+   "fieldname": "section_break_advanced",
+   "fieldtype": "Section Break",
+   "label": "Advanced",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "custom_css",
+   "fieldtype": "Code",
+   "label": "Custom CSS",
+   "options": "CSS",
+   "description": "Applied on every Desk page while this theme is active. Scope rules with an .odk-theme ancestor selector where practical. System Manager only — same trust level as Client Script."
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-09-12 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Origen Desk Kit",
+ "name": "Origen Desk Theme",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

@@ -1,0 +1,69 @@
+{
+ "actions": [],
+ "creation": "2026-09-12 20:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "active_theme",
+  "section_break_info",
+  "odk_version",
+  "help_html"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1",
+   "description": "Global kill-switch. Turning this off instantly reverts Desk to vanilla Frappe styling for every user, without uninstalling the app or touching the active theme record."
+  },
+  {
+   "fieldname": "active_theme",
+   "fieldtype": "Link",
+   "label": "Active Theme",
+   "options": "Origen Desk Theme",
+   "depends_on": "eval:doc.enabled"
+  },
+  {
+   "fieldname": "section_break_info",
+   "fieldtype": "Section Break",
+   "label": "Info"
+  },
+  {
+   "fieldname": "odk_version",
+   "fieldtype": "Data",
+   "label": "Origen Desk Kit Version",
+   "read_only": 1
+  },
+  {
+   "fieldname": "help_html",
+   "fieldtype": "HTML",
+   "options": "<p>Use the <b>Customize Desk</b> option in the navbar dropdown (System Manager only) to open the visual editor for the active theme.</p>"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-09-12 20:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Origen Desk Kit",
+ "name": "Origen Desk Kit Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

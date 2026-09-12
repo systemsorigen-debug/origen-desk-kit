@@ -1,0 +1,162 @@
+/*
+ * Base structural CSS. Defines ODK's own --odk-* namespace with safe fallback
+ * defaults so the app never breaks a page even before a theme is applied or
+ * with no theme configured at all — every rule below has a fallback, never a
+ * bare var() with nothing behind it.
+ *
+ * Real Frappe color tokens (--bg-color, --navbar-bg, --text-color, etc.) are
+ * set directly by origen_desk_kit.bundle.js via inline style.setProperty on
+ * <html> — this file only needs to own the --odk-* namespace and the handful
+ * of structural rules those tokens don't already cover (sidebar sizing, logo
+ * sizing, navbar icon hide, density).
+ */
+
+:root {
+	--odk-sidebar-bg: initial;
+	--odk-accent-color: initial;
+	--odk-sidebar-width: 240px;
+	--odk-logo-width: 32px;
+	--odk-page-head-density: 48px;
+	--odk-font-family: inherit;
+}
+
+.odk-hidden {
+	display: none !important;
+}
+
+/* Sidebar */
+html.odk-theme .desk-sidebar,
+html.odk-theme .layout-side-section,
+html.odk-theme .body-sidebar {
+	background: var(--odk-sidebar-bg, var(--fg-color, inherit));
+	width: var(--odk-sidebar-width, 240px);
+}
+
+html.odk-sidebar-hidden .desk-sidebar,
+html.odk-sidebar-hidden .layout-side-section,
+html.odk-sidebar-hidden .body-sidebar {
+	display: none !important;
+}
+
+/* Logo */
+html.odk-theme .navbar-home .app-logo,
+html.odk-theme .navbar-brand img,
+html.odk-theme #navbar-brand img,
+html.odk-theme .navbar img.app-logo {
+	width: var(--odk-logo-width, 32px);
+	height: auto;
+}
+
+/* Typography */
+html.odk-theme,
+html.odk-theme body {
+	font-family: var(--odk-font-family, inherit);
+}
+
+/* Density (page head height — a real, confirmed Frappe token) */
+html.odk-theme {
+	--page-head-height: var(--odk-page-head-density, 48px);
+}
+
+/* Accent color on links, kept opt-in via the ODK namespace rather than
+   overriding Frappe's own (unconfirmed) brand-color token. */
+html.odk-theme .page-content a:not(.btn):not(.dropdown-item) {
+	color: var(--odk-accent-color, inherit);
+}
+
+/* Customize-mode editor chrome (drag handles, property panel, slot
+   highlighting) — kept in this always-loaded stylesheet since the editor
+   toggle itself is part of the always-on bundle, even though editing logic
+   lives in origen_desk_kit_editor.js and only activates for System Managers. */
+.odk-editor-overlay {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	z-index: 900;
+}
+
+.odk-slot-outline {
+	outline: 2px dashed var(--odk-accent-color, #0289f7);
+	outline-offset: 2px;
+	position: relative;
+}
+
+.odk-slot-unavailable-badge {
+	position: fixed;
+	background: var(--alert-bg-warning, #fef9e2);
+	color: var(--alert-text-warning, #92660a);
+	border: 1px solid var(--alert-text-warning, #92660a);
+	border-radius: 6px;
+	padding: 4px 8px;
+	font-size: 11px;
+	z-index: 1000;
+	pointer-events: none;
+}
+
+.odk-panel {
+	position: fixed;
+	top: var(--page-head-height, 48px);
+	right: 0;
+	bottom: 0;
+	width: 320px;
+	background: var(--fg-color, white);
+	border-left: 1px solid var(--border-color, #ededed);
+	box-shadow: -2px 0 12px rgba(0, 0, 0, 0.08);
+	z-index: 950;
+	overflow-y: auto;
+	padding: 16px;
+	font-size: 13px;
+}
+
+.odk-panel h4 {
+	margin: 0 0 12px 0;
+}
+
+.odk-panel .odk-panel-section {
+	margin-bottom: 20px;
+}
+
+.odk-panel .odk-panel-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 8px;
+	gap: 8px;
+}
+
+.odk-panel .odk-sortable-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--border-color, #ededed);
+	border-radius: 6px;
+	overflow: hidden;
+}
+
+.odk-panel .odk-sortable-list li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 6px 10px;
+	background: var(--control-bg, #f3f3f3);
+	border-bottom: 1px solid var(--border-color, #ededed);
+	cursor: grab;
+}
+
+.odk-panel .odk-sortable-list li:last-child {
+	border-bottom: none;
+}
+
+.odk-panel .odk-sortable-list li.odk-item-hidden {
+	opacity: 0.5;
+}
+
+.odk-panel-actions {
+	position: sticky;
+	bottom: 0;
+	background: var(--fg-color, white);
+	padding-top: 12px;
+	display: flex;
+	gap: 8px;
+	border-top: 1px solid var(--border-color, #ededed);
+}

@@ -4,16 +4,22 @@ authors = [
     { name = "Origen Systems", email = "systemsorigen@gmail.com"}
 ]
 description = "Dynamic Desk theming and layout customization for any Frappe site"
-requires-python = ">=3.14"
+requires-python = ">=3.10"
 readme = "README.md"
 dynamic = ["version"]
 dependencies = [
-    # "frappe~=16.0.0" # Installed and managed by bench.
+    # frappe is installed and managed by bench.
 ]
 
 [build-system]
 requires = ["flit_core >=3.4,<4"]
 build-backend = "flit_core.buildapi"
+
+# Advisory only — bench uses this as a compatibility hint, it is not an
+# enforced pip pin. The app's own README states the honest, narrower claim:
+# Supported: Frappe 16.x. Tested: 16.18.2 and 16.25.0. Untested: 15.x and below.
+[tool.bench.frappe-dependencies]
+frappe = ">=15.0.0,<17.0.0"
 
 # These dependencies are only installed when developer mode is enabled
 [tool.bench.dev-dependencies]
@@ -25,7 +31,7 @@ packages = []
 
 [tool.ruff]
 line-length = 110
-target-version = "py314"
+target-version = "py310"
 
 [tool.ruff.lint]
 select = [

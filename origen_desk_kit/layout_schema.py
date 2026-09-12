@@ -1,0 +1,70 @@
+"""Versioned layout_config schema for Origen Desk Theme.
+
+layout_config is a JSON blob the visual editor writes. It's versioned so a theme
+saved by an older app version keeps working after the schema grows, instead of
+breaking silently. Add a new SCHEMA_VERSION + a `_migrate_v<N>_to_v<N+1>` function
+when the shape changes; never mutate old migrations in place.
+"""
+
+import copy
+
+SCHEMA_VERSION = 1
+
+DEFAULT_LAYOUT_CONFIG = {
+	"schema_version": SCHEMA_VERSION,
+	"slots": {
+		"navbar_icons": {
+			"order": ["search", "notifications", "help", "avatar"],
+			"visible": ["search", "notifications", "avatar"],
+		},
+		"logo": {"position": "left", "width": 32},
+		"sidebar": {"visible": True, "width": 240},
+		"page_head": {"density": "comfortable"},
+	},
+}
+
+KNOWN_SLOTS = ("navbar_icons", "logo", "sidebar", "page_head")
+
+
+def _migrate_v0_to_v1(data: dict) -> dict:
+	"""Pre-versioning shape (empty/missing schema_version) -> v1.
+
+	Carries over any of the known slot keys if a caller already had them, otherwise
+	falls back to defaults for the rest.
+	"""
+	migrated = copy.deepcopy(DEFAULT_LAYOUT_CONFIG)
+	if isinstance(data, dict):
+		for key in KNOWN_SLOTS:
+			if key in data:
+				migrated["slots"][key] = data[key]
+	return migrated
+
+
+# Keyed by the version being migrated FROM.
+MIGRATIONS = {
+	0: _migrate_v0_to_v1,
+}
+
+
+def migrate_layout_config(data: dict | None) -> dict:
+	"""Return `data` upgraded to SCHEMA_VERSION. Never raises on bad input —
+	falls back to defaults rather than guessing at a shape it doesn't recognize.
+	"""
+	if not data or not isinstance(data, dict):
+		return copy.deepcopy(DEFAULT_LAYOUT_CONFIG)
+
+	version = data.get("schema_version") or 0
+	seen = set()
+	while version < SCHEMA_VERSION:
+		if version in seen:
+			# migration loop guard — should never happen, but never hang on bad data
+			return copy.deepcopy(DEFAULT_LAYOUT_CONFIG)
+		seen.add(version)
+		migration = MIGRATIONS.get(version)
+		if not migration:
+			return copy.deepcopy(DEFAULT_LAYOUT_CONFIG)
+		data = migration(data)
+		version = data.get("schema_version", version + 1)
+
+	data["schema_version"] = SCHEMA_VERSION
+	return data
