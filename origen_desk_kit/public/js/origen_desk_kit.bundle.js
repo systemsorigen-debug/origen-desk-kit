@@ -151,7 +151,64 @@ origen_desk_kit.apply_theme = function (theme) {
 	);
 
 	origen_desk_kit.apply_navbar_visibility(theme.layout_config);
+	origen_desk_kit.apply_branding(theme);
 	origen_desk_kit.apply_custom_css(theme.custom_css);
+};
+
+/*
+ * Branding: swap the navbar logo image and the favicon.
+ *
+ * Kept reversible like everything else ODK touches — the original src is stashed
+ * on the element the first time it's replaced (data-odk-original-src) so disable()
+ * and theme-switching can put it back rather than leaving the previous theme's
+ * logo behind. Selectors verified live on Frappe 16: <img id="brand-logo"> inside
+ * .navbar-home.
+ */
+origen_desk_kit.apply_branding = function (theme) {
+	const apply = () => {
+		const logoEl = document.querySelector("#brand-logo, .navbar-home img, .navbar-brand img");
+		if (!logoEl) return false;
+
+		if (logoEl.dataset.odkOriginalSrc === undefined) {
+			logoEl.dataset.odkOriginalSrc = logoEl.getAttribute("src") || "";
+		}
+		// Respect Frappe's own light/dark state when a dark-mode logo is provided.
+		const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+		const wanted = (isDark && theme.logo_dark) || theme.logo;
+		logoEl.setAttribute("src", wanted || logoEl.dataset.odkOriginalSrc);
+		return true;
+	};
+
+	if (!apply()) {
+		let attempts = 0;
+		const interval = setInterval(() => {
+			attempts += 1;
+			if (apply() || attempts > 20) clearInterval(interval);
+		}, 250);
+	}
+
+	if (theme.favicon) {
+		let link = document.getElementById("odk-favicon");
+		if (!link) {
+			link = document.createElement("link");
+			link.id = "odk-favicon";
+			link.rel = "shortcut icon";
+			document.head.appendChild(link);
+		}
+		link.href = theme.favicon;
+	} else {
+		const existing = document.getElementById("odk-favicon");
+		if (existing) existing.remove();
+	}
+};
+
+origen_desk_kit.reset_branding = function () {
+	const logoEl = document.querySelector("#brand-logo, .navbar-home img, .navbar-brand img");
+	if (logoEl && logoEl.dataset.odkOriginalSrc !== undefined) {
+		logoEl.setAttribute("src", logoEl.dataset.odkOriginalSrc);
+	}
+	const favicon = document.getElementById("odk-favicon");
+	if (favicon) favicon.remove();
 };
 
 origen_desk_kit._custom_style_el = null;
@@ -214,6 +271,7 @@ origen_desk_kit.apply_navbar_visibility = function (layout_config) {
 
 origen_desk_kit.disable = function () {
 	origen_desk_kit.clear_owned_vars();
+	origen_desk_kit.reset_branding();
 	origen_desk_kit.apply_custom_css(null);
 	document.documentElement.classList.remove("odk-theme", "odk-sidebar-hidden");
 	document.querySelectorAll(".odk-hidden").forEach((el) => el.classList.remove("odk-hidden"));
