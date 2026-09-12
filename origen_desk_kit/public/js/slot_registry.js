@@ -1,31 +1,29 @@
 frappe.provide("origen_desk_kit");
 
 /*
- * Slot discovery strategy — and an honest note on its verification status.
+ * Slot discovery.
  *
- * Frappe's raw navbar/sidebar DOM (exact class names, element nesting) has no
- * version-stability contract — confirmed by reading the Frappe 16.25.0 source
- * during planning (frappe/public/js/frappe/ui/toolbar/, sidebar.js). What IS a
- * stable, intentional contract is Frappe's own SVG icon-sprite system (the
- * same one the app_include_icons hook targets): built-in navbar controls
- * render their icon as `<use href="#icon-<name>">`. Icon names ("search",
- * "notification"/"notifications", "help"/"question") change far less than
- * surrounding markup, so navbar slots are located by icon name first, walking
- * up to the nearest interactive ancestor — with a CSS-selector fallback only
- * for the handful of things that aren't icon-driven (sidebar container, logo
- * image).
+ * Frappe's raw navbar/sidebar DOM carries no version-stability contract, so
+ * slots are resolved through this one small, explicitly-versioned table rather
+ * than having selectors scattered through the app. Everything below was
+ * VERIFIED against a live, logged-in Frappe 16.18.2 Desk session
+ * (vedica3.origensystems.com, /desk) — the first draft of this file guessed
+ * several of these wrong (e.g. #icon-notification, .app-logo), and the live
+ * pass corrected them:
  *
- * KNOWN GAP: this has not yet been confirmed against a live, logged-in Desk
- * session in this environment — the live-browser verification pass was
- * blocked mid-build (resetting the sandbox's admin password to log in was
- * denied by this environment's own safety classifier; needs the real vedica3
- * Administrator password from the user, or an already-authenticated session,
- * to complete). Treat every selector/icon name below as first-pass until a
- * real Customize-mode session confirms or corrects it — this is exactly the
- * scenario the "slot unavailable" warning exists for: a wrong guess here
- * degrades to "one control is missing," never a broken page (Non-negotiable
- * rule 5). Confirming/fixing this table is the first thing to do in the
- * Verification pass.
+ *   - notifications icon is #icon-bell, not #icon-notification
+ *   - logo is #brand-logo (an <img> inside .navbar-home), there is no .app-logo
+ *   - the user menu is .dropdown-navbar-user (matching bare .avatar was a false
+ *     positive — it hit an avatar inside a notification list item)
+ *   - the sidebar is .body-sidebar on 16.x
+ *   - there is NO Help dropdown in Frappe 16's navbar, and no #navbar-* ULs at
+ *     all (the classic toolbar dropdown structure is gone) — "help" is kept in
+ *     the registry for older/other versions but is expected to resolve
+ *     unavailable on 16.x, which is exactly the graceful path.
+ *
+ * Icon-name matching is preferred over class matching where possible, since
+ * Frappe's SVG sprite names (the same system the app_include_icons hook feeds)
+ * are a more stable contract than layout class names.
  */
 
 function _find_by_icon(names) {
@@ -33,25 +31,49 @@ function _find_by_icon(names) {
 	for (const name of names) {
 		const match = useEls.find((el) => {
 			const href = el.getAttribute("href") || el.getAttribute("xlink:href") || "";
-			return href.includes(`icon-${name}`);
+			return href === `#icon-${name}` || href.endsWith(`#icon-${name}`);
 		});
 		if (match) {
-			return match.closest("li, a, button") || match.parentElement;
+			return match.closest("li, a, button, .dropdown") || match.parentElement;
 		}
 	}
 	return null;
 }
 
-// One composite slot for the navbar icon group — matches layout_config.slots.navbar_icons'
-// {order, visible} shape (see layout_schema.py / layout_schema.js).
+function _first(selectors) {
+	for (const sel of selectors) {
+		const el = document.querySelector(sel);
+		if (el) return el;
+	}
+	return null;
+}
+
 origen_desk_kit.NAVBAR_ICON_ITEMS = {
-	search: { label: "Search", find: () => _find_by_icon(["search"]) },
-	notifications: { label: "Notifications", find: () => _find_by_icon(["notification", "notifications", "alert"]) },
-	help: { label: "Help", find: () => _find_by_icon(["help", "question"]) },
+	search: {
+		label: "Search",
+		find: () => _first(["#desktop-navbar-modal-search", ".desktop-search-wrapper"]) || _find_by_icon(["search"]),
+	},
+	notifications: {
+		label: "Notifications",
+		find: () => _first([".dropdown-notifications", "#notifications"]) || _find_by_icon(["bell", "notification"]),
+	},
+	todays_events: {
+		label: "Today's Events",
+		find: () => _first(["#todays_events"]),
+	},
+	changelog_feed: {
+		label: "What's New",
+		find: () => _first(["#changelog_feed"]),
+	},
 	avatar: {
 		label: "User Menu",
-		find: () =>
-			document.querySelector(".navbar .dropdown-avatar-user, .navbar .avatar, .navbar [data-label='avatar']"),
+		find: () => _first([".dropdown-navbar-user", ".navbar .sidebar-user-button"]),
+	},
+	// Not present on Frappe 16 (no Help dropdown in the redesigned navbar) —
+	// retained for older versions; resolves unavailable on 16.x by design.
+	help: {
+		label: "Help",
+		find: () => _first([".dropdown-help", "#navbar-help"]) || _find_by_icon(["help", "question"]),
 	},
 };
 
@@ -66,21 +88,22 @@ origen_desk_kit.SLOT_REGISTRY = {
 		label: "Logo",
 		supports: ["width", "position"],
 		kind: "single",
-		find: () =>
-			document.querySelector(".navbar-home .app-logo, .navbar-brand img, #navbar-brand img, .navbar img.app-logo"),
+		find: () => _first(["#brand-logo", ".navbar-home img", ".navbar-brand img"]),
 	},
 	sidebar: {
 		label: "Sidebar",
 		supports: ["visibility", "width"],
 		kind: "single",
-		find: () => document.querySelector(".desk-sidebar, .layout-side-section, .body-sidebar"),
+		find: () => _first([".body-sidebar", ".desk-sidebar", ".layout-side-section"]),
 	},
 };
 
 /**
  * Resolves every slot against the current DOM. Never throws — a slot that
- * can't be found comes back with available:false, and callers (runtime engine,
- * editor panel) decide what to do with that per Non-negotiable rule 5.
+ * can't be found comes back available:false, and callers decide what to do:
+ * the runtime engine skips it silently, the editor shows a visible
+ * "unavailable on this Frappe version" note so a System Manager isn't left
+ * wondering why a control does nothing.
  */
 origen_desk_kit.resolve_slots = function () {
 	const resolved = {};

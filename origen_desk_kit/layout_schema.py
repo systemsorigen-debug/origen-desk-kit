@@ -10,12 +10,17 @@ import copy
 
 SCHEMA_VERSION = 1
 
+# Navbar item keys match slot_registry.js. Defaults reflect what actually exists
+# on Frappe 16 (verified against a live Desk session): search, notifications,
+# today's events, changelog feed, user menu. "help" is intentionally absent —
+# Frappe 16's redesigned navbar has no Help dropdown; the slot registry still
+# knows about it for other versions and resolves it as unavailable here.
 DEFAULT_LAYOUT_CONFIG = {
 	"schema_version": SCHEMA_VERSION,
 	"slots": {
 		"navbar_icons": {
-			"order": ["search", "notifications", "help", "avatar"],
-			"visible": ["search", "notifications", "avatar"],
+			"order": ["search", "notifications", "todays_events", "changelog_feed", "avatar"],
+			"visible": ["search", "notifications", "todays_events", "changelog_feed", "avatar"],
 		},
 		"logo": {"position": "left", "width": 32},
 		"sidebar": {"visible": True, "width": 240},

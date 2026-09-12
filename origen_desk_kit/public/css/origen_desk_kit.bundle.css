@@ -38,11 +38,12 @@ html.odk-sidebar-hidden .body-sidebar {
 	display: none !important;
 }
 
-/* Logo */
-html.odk-theme .navbar-home .app-logo,
-html.odk-theme .navbar-brand img,
-html.odk-theme #navbar-brand img,
-html.odk-theme .navbar img.app-logo {
+/* Logo — selectors verified against a live Frappe 16.18.2 Desk session:
+   the logo is <img id="brand-logo"> inside .navbar-home. (.app-logo, which an
+   earlier draft targeted, does not exist.) */
+html.odk-theme #brand-logo,
+html.odk-theme .navbar-home img,
+html.odk-theme .navbar-brand img {
 	width: var(--odk-logo-width, 32px);
 	height: auto;
 }
@@ -68,6 +69,22 @@ html.odk-theme .page-content a:not(.btn):not(.dropdown-item) {
    highlighting) — kept in this always-loaded stylesheet since the editor
    toggle itself is part of the always-on bundle, even though editing logic
    lives in origen_desk_kit_editor.js and only activates for System Managers. */
+/* ODK's own navbar toggle button — styled to sit alongside Frappe 16's own
+   navbar buttons (which use .btn-reset.nav-link.text-muted). */
+.odk-customize-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	background: none;
+	border: none;
+	padding: 4px;
+}
+
+.odk-customize-toggle:hover {
+	color: var(--odk-accent-color, var(--text-color, inherit));
+}
+
 .odk-editor-overlay {
 	position: fixed;
 	inset: 0;
@@ -93,19 +110,33 @@ html.odk-theme .page-content a:not(.btn):not(.dropdown-item) {
 	pointer-events: none;
 }
 
+/* The editor panel is admin tooling, not themed content — it deliberately uses
+   its own fixed palette rather than the theme's tokens, so it stays readable no
+   matter what colors are being edited (an early version inherited the theme and
+   rendered dark-on-dark while a dark navbar colour was selected). */
 .odk-panel {
 	position: fixed;
 	top: var(--page-head-height, 48px);
 	right: 0;
 	bottom: 0;
 	width: 320px;
-	background: var(--fg-color, white);
-	border-left: 1px solid var(--border-color, #ededed);
+	background: #ffffff;
+	color: #171717;
+	border-left: 1px solid #e2e2e2;
 	box-shadow: -2px 0 12px rgba(0, 0, 0, 0.08);
 	z-index: 950;
 	overflow-y: auto;
 	padding: 16px;
 	font-size: 13px;
+}
+
+.odk-panel,
+.odk-panel label,
+.odk-panel h4,
+.odk-panel div,
+.odk-panel span,
+.odk-panel a {
+	color: #171717;
 }
 
 .odk-panel h4 {
@@ -128,7 +159,7 @@ html.odk-theme .page-content a:not(.btn):not(.dropdown-item) {
 	list-style: none;
 	margin: 0;
 	padding: 0;
-	border: 1px solid var(--border-color, #ededed);
+	border: 1px solid #ededed;
 	border-radius: 6px;
 	overflow: hidden;
 }
@@ -138,8 +169,8 @@ html.odk-theme .page-content a:not(.btn):not(.dropdown-item) {
 	align-items: center;
 	justify-content: space-between;
 	padding: 6px 10px;
-	background: var(--control-bg, #f3f3f3);
-	border-bottom: 1px solid var(--border-color, #ededed);
+	background: #f3f3f3;
+	border-bottom: 1px solid #ededed;
 	cursor: grab;
 }
 
@@ -154,9 +185,10 @@ html.odk-theme .page-content a:not(.btn):not(.dropdown-item) {
 .odk-panel-actions {
 	position: sticky;
 	bottom: 0;
-	background: var(--fg-color, white);
+	background: #ffffff;
 	padding-top: 12px;
+	padding-bottom: 4px;
 	display: flex;
 	gap: 8px;
-	border-top: 1px solid var(--border-color, #ededed);
+	border-top: 1px solid #ededed;
 }

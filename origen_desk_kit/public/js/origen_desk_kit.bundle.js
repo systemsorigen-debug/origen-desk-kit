@@ -102,9 +102,15 @@ origen_desk_kit.apply_theme = function (theme) {
 		if (value) root.style.setProperty(name, value);
 	};
 
+	// --bg-color is Frappe's page ground; --fg-color/--card-bg are its card/surface
+	// tokens. All three follow page_background so surfaces stay consistent with the
+	// page. They deliberately do NOT follow navbar_background: an early version did
+	// that, and a live screenshot showed every card turning navbar-dark while
+	// --text-color stayed dark, i.e. unreadable dark-on-dark. The navbar is its own
+	// surface and gets its own token below.
 	set("--bg-color", theme.page_background);
-	set("--fg-color", theme.navbar_background); // card/surface tone follows navbar tone by default
-	set("--card-bg", theme.navbar_background);
+	set("--fg-color", theme.page_background);
+	set("--card-bg", theme.page_background);
 	set("--navbar-bg", theme.navbar_background);
 	set("--text-color", theme.text_color);
 	set("--heading-color", theme.text_color);

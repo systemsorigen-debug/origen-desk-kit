@@ -9,9 +9,12 @@ origen_desk_kit.LAYOUT_SCHEMA_VERSION = 1;
 origen_desk_kit.DEFAULT_LAYOUT_CONFIG = {
 	schema_version: 1,
 	slots: {
+		// Keys match slot_registry.js; defaults reflect what actually exists on
+		// Frappe 16 (verified live). "help" is deliberately not in the defaults —
+		// 16.x's navbar has no Help dropdown.
 		navbar_icons: {
-			order: ["search", "notifications", "help", "avatar"],
-			visible: ["search", "notifications", "avatar"],
+			order: ["search", "notifications", "todays_events", "changelog_feed", "avatar"],
+			visible: ["search", "notifications", "todays_events", "changelog_feed", "avatar"],
 		},
 		logo: { position: "left", width: 32 },
 		sidebar: { visible: true, width: 240 },

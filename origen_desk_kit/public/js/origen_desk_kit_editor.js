@@ -277,32 +277,79 @@ origen_desk_kit.editor = {
 	},
 };
 
-// Toggle entrypoint, System Manager only — added once Desk's toolbar exists.
+/*
+ * Toggle entrypoint, System Manager only.
+ *
+ * NOT frappe.ui.toolbar.add_dropdown_button(): that helper resolves its parent
+ * via $("#navbar-" + label.toLowerCase()), and a live check against Frappe
+ * 16.18.2 found NO #navbar-* dropdown ULs in the redesigned navbar at all (and
+ * no Help dropdown) — so that path would have silently never rendered the
+ * button, since jQuery no-ops on an empty selection. Instead ODK injects its
+ * own button next to a navbar element it has actually confirmed exists, and
+ * falls back through several mount points. If every mount point is missing,
+ * this degrades silently and the guaranteed entry point remains the
+ * "Open Customize Editor" button on the Origen Desk Kit Settings form.
+ */
+// An element is only a usable mount point if it's actually rendered — Frappe 16's
+// navbar contains duplicate mobile/desktop copies of several controls, and a live
+// check caught the toggle being injected into a hidden mobile container (present
+// in the DOM, invisible on screen). offsetParent is null for anything
+// display:none or inside a display:none ancestor.
+function _is_visible(el) {
+	return !!(el && el.offsetParent !== null && el.getClientRects().length);
+}
+
+origen_desk_kit.mount_toggle = function () {
+	if (document.getElementById("odk-customize-toggle")) return true;
+
+	const candidates = [
+		...document.querySelectorAll(".dropdown-notifications"),
+		document.getElementById("todays_events"),
+		document.getElementById("changelog_feed"),
+		...document.querySelectorAll(".navbar .navbar-home"),
+	].filter(Boolean);
+
+	const anchor = candidates.find((el) => _is_visible(el) && _is_visible(el.parentElement));
+	if (!anchor || !anchor.parentElement) return false;
+
+	const btn = document.createElement("button");
+	btn.id = "odk-customize-toggle";
+	btn.className = "btn-reset nav-link text-muted odk-customize-toggle";
+	btn.title = __("Customize Desk");
+	btn.setAttribute("aria-label", __("Customize Desk"));
+	btn.innerHTML = `<svg class="icon icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:16px;height:16px;">
+		<path d="M12 3a9 9 0 100 18h1.5a2.5 2.5 0 000-5H13a1 1 0 010-2h3a5 5 0 005-5c0-3.87-4.03-6-9-6z" stroke-linejoin="round"/>
+		<circle cx="7.5" cy="10.5" r="1.1" fill="currentColor" stroke="none"/>
+		<circle cx="11" cy="6.5" r="1.1" fill="currentColor" stroke="none"/>
+		<circle cx="15.5" cy="8" r="1.1" fill="currentColor" stroke="none"/>
+	</svg>`;
+	btn.addEventListener("click", (e) => {
+		e.preventDefault();
+		if (origen_desk_kit.editor.is_open) {
+			origen_desk_kit.editor.cancel();
+		} else {
+			origen_desk_kit.editor.open();
+		}
+	});
+	anchor.parentElement.insertBefore(btn, anchor);
+	// Verify it actually rendered visibly; if the chosen anchor turned out to be
+	// in a hidden subtree after all, back the change out and let the retry loop
+	// try again rather than leaving an invisible button in the DOM.
+	if (!_is_visible(btn)) {
+		btn.remove();
+		return false;
+	}
+	return true;
+};
+
 $(document).ready(() => {
 	if (!frappe.user || !frappe.user.has_role("System Manager")) return;
-	frappe.after_ajax &&
-		frappe.after_ajax(() => {
-			// add_dropdown_button(parent, label, click, icon) — confirmed signature from
-			// frappe/public/js/frappe/ui/toolbar/toolbar.js. `parent` must match an
-			// existing navbar dropdown's id (#navbar-<parent.toLowerCase()>); "Help" is
-			// used because it's present on every Frappe install by default, unlike a
-			// "Settings" dropdown which depends on Navbar Settings configuration. If a
-			// future Frappe version removes/renames it, this silently fails to render
-			// the button (jQuery no-ops on an empty selection) rather than throwing —
-			// acceptable per the same graceful-degradation rule the slot registry uses.
-			if (frappe.ui.toolbar && frappe.ui.toolbar.add_dropdown_button) {
-				frappe.ui.toolbar.add_dropdown_button(
-					"Help",
-					__("Customize Desk"),
-					() => {
-						if (origen_desk_kit.editor.is_open) {
-							origen_desk_kit.editor.cancel();
-						} else {
-							origen_desk_kit.editor.open();
-						}
-					},
-					"fa fa-paint-brush"
-				);
-			}
-		});
+	// The navbar renders asynchronously after boot — retry briefly, then give up
+	// quietly rather than polling forever.
+	if (origen_desk_kit.mount_toggle()) return;
+	let attempts = 0;
+	const interval = setInterval(() => {
+		attempts += 1;
+		if (origen_desk_kit.mount_toggle() || attempts > 20) clearInterval(interval);
+	}, 300);
 });
