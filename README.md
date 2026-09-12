@@ -39,10 +39,19 @@ bench --site <site> install-app origen_desk_kit
   that reverts Desk to vanilla styling instantly for cosmetic changes (CSS variables), and prompts a reload
   for structural ones (DOM slot changes) — see `origen_desk_kit.bundle.js`.
 
-## Known gap — slot registry verification
+## Verification status
 
-`slot_registry.js`'s navbar icon discovery (icon-name-based, not raw CSS class matching, since raw Desk DOM
-classes carry no version-stability guarantee) has not yet been confirmed against a live, logged-in Desk
-session — this was blocked mid-build in the environment that produced this app (see project notes). Confirm
-or correct it against a real Customize-mode session before relying on navbar icon reordering/hiding in
-production; colors, fonts, and density do not depend on this and are unaffected.
+Verified end to end against a live, logged-in **Frappe 16.18.2** Desk session:
+
+- Colors, font (incl. Google Fonts loading), and density apply to real computed styles
+- All navbar slots resolve (`search`, `notifications`, `todays_events`, `changelog_feed`, `avatar`); `help`
+  correctly reports *unavailable* on 16.x, which is the intended graceful path — Frappe 16's navbar has no
+  Help dropdown
+- Editor opens, previews live, and — confirmed by reading the document back from the server mid-edit — **does
+  not touch the database until Save**; Cancel discards cleanly; saved changes survive a full reload
+- Export → import round-trip restores fields *and* image assets; re-importing the same bundle creates a
+  suffixed copy rather than overwriting
+- A non-System-Manager user is rejected server-side, not merely hidden from the UI
+
+Not yet verified: **Frappe 16.25.0** (the other version in use on the sibling stack) — the slot registry is
+expected to hold, but run the same checks before relying on it there.
