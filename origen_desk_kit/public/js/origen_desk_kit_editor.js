@@ -10,11 +10,72 @@ frappe.provide("origen_desk_kit");
  * last-saved theme untouched.
  */
 
+/*
+ * Draft persistence across page loads.
+ *
+ * The panel and draft already survive SPA navigation on their own (Frappe swaps
+ * the page container, not the navbar or body-level nodes — verified live). What
+ * they don't survive is a FULL page load, because the draft lives in memory.
+ * sessionStorage is used rather than a URL parameter (?odk=edit) precisely
+ * because frappe.router rewrites the URL on every route change, so a query
+ * param would be wiped the moment the user clicks anything — whereas
+ * sessionStorage survives both SPA navigation and hard reloads, and clears
+ * itself when the tab closes, so an abandoned draft never haunts a later
+ * session.
+ */
+const ODK_DRAFT_KEY = "odk_editor_draft";
+
 origen_desk_kit.editor = {
 	is_open: false,
 	draft: null,
 	theme_name: null,
 	panel_el: null,
+
+	persist_session() {
+		try {
+			sessionStorage.setItem(
+				ODK_DRAFT_KEY,
+				JSON.stringify({ theme_name: this.theme_name, draft: this.draft })
+			);
+		} catch (e) {
+			// private mode / storage disabled — editing still works, it just
+			// won't survive a reload. Never break the editor over this.
+		}
+	},
+
+	clear_session() {
+		try {
+			sessionStorage.removeItem(ODK_DRAFT_KEY);
+		} catch (e) {
+			/* ignore */
+		}
+	},
+
+	/** Re-open mid-edit after a full page load, with the draft and its preview intact. */
+	restore_session() {
+		let stored;
+		try {
+			const raw = sessionStorage.getItem(ODK_DRAFT_KEY);
+			if (!raw) return false;
+			stored = JSON.parse(raw);
+		} catch (e) {
+			return false;
+		}
+		const odk = frappe.boot.odk;
+		// Only restore onto the same theme that's still active — if ODK was
+		// disabled or the active theme changed in another tab, drop the draft
+		// rather than silently previewing a stale one over a different theme.
+		if (!odk || !odk.enabled || !odk.theme || !stored || odk.theme.name !== stored.theme_name) {
+			this.clear_session();
+			return false;
+		}
+		this.theme_name = stored.theme_name;
+		this.draft = stored.draft;
+		this.is_open = true;
+		this.render_panel();
+		this.apply_preview();
+		return true;
+	},
 
 	open() {
 		const odk = frappe.boot.odk;
@@ -33,6 +94,7 @@ origen_desk_kit.editor = {
 
 	cancel() {
 		this.is_open = false;
+		this.clear_session();
 		this.remove_panel();
 		// Re-render from the last-saved theme, discarding the draft entirely —
 		// no frappe.call happens on Cancel.
@@ -41,6 +103,9 @@ origen_desk_kit.editor = {
 
 	apply_preview() {
 		origen_desk_kit.apply_theme(this.draft);
+		// Every draft mutation routes through here, so this is the one place
+		// that needs to keep the persisted copy in step.
+		this.persist_session();
 	},
 
 	save() {
@@ -53,6 +118,7 @@ origen_desk_kit.editor = {
 			callback: () => {
 				frappe.boot.odk.theme = JSON.parse(JSON.stringify(this.draft));
 				this.is_open = false;
+				this.clear_session();
 				this.remove_panel();
 				frappe.show_alert({ message: __("Theme saved."), indicator: "green" });
 				if (structural_changed) {
@@ -79,7 +145,13 @@ origen_desk_kit.editor = {
 					method: "origen_desk_kit.api.reset_theme_to_defaults",
 					args: { theme: this.theme_name },
 					freeze: true,
-					callback: () => window.location.reload(),
+					callback: () => {
+						// Drop the stored draft too, otherwise the reload below
+						// would restore the pre-reset draft straight back over
+						// the defaults we just wrote.
+						this.clear_session();
+						window.location.reload();
+					},
 				});
 			}
 		);
@@ -90,6 +162,8 @@ origen_desk_kit.editor = {
 			this.panel_el.remove();
 			this.panel_el = null;
 		}
+		// Un-hides the floating toggle (see .odk-editing in the stylesheet).
+		document.documentElement.classList.remove("odk-editing");
 		document.querySelectorAll(".odk-slot-outline").forEach((el) => el.classList.remove("odk-slot-outline"));
 	},
 
@@ -167,6 +241,9 @@ origen_desk_kit.editor = {
 		`;
 		document.body.appendChild(panel);
 		this.panel_el = panel;
+		// Hides the floating toggle while the panel is open — the panel has its
+		// own Cancel/Save, and the two would otherwise overlap on the right edge.
+		document.documentElement.classList.add("odk-editing");
 		this._wire_panel_events(panel, resolved);
 	},
 
@@ -290,31 +367,28 @@ origen_desk_kit.editor = {
  * this degrades silently and the guaranteed entry point remains the
  * "Open Customize Editor" button on the Origen Desk Kit Settings form.
  */
-// An element is only a usable mount point if it's actually rendered — Frappe 16's
-// navbar contains duplicate mobile/desktop copies of several controls, and a live
-// check caught the toggle being injected into a hidden mobile container (present
-// in the DOM, invisible on screen). offsetParent is null for anything
-// display:none or inside a display:none ancestor.
-function _is_visible(el) {
-	return !!(el && el.offsetParent !== null && el.getClientRects().length);
-}
-
+/*
+ * The toggle is an ODK-owned floating button appended to <body>, NOT something
+ * injected into Frappe's navbar.
+ *
+ * Two live findings forced this: (1) Frappe 16 renders the top navbar ONLY on the
+ * workspace page — on list and form pages `.navbar` does not exist at all, so a
+ * navbar-anchored button simply cannot appear on every page; (2) where the navbar
+ * does exist it contains duplicate hidden mobile copies, so an earlier version
+ * mounted into an invisible container. Owning the element outright means the
+ * control is present and identical on every Desk page regardless of Frappe's
+ * per-page layout, and it's trivially removable (Non-negotiable rule 7).
+ *
+ * A URL parameter was considered and rejected: frappe.router rewrites the URL on
+ * every route change, so ?odk=edit would be wiped on the first navigation.
+ */
 origen_desk_kit.mount_toggle = function () {
 	if (document.getElementById("odk-customize-toggle")) return true;
-
-	const candidates = [
-		...document.querySelectorAll(".dropdown-notifications"),
-		document.getElementById("todays_events"),
-		document.getElementById("changelog_feed"),
-		...document.querySelectorAll(".navbar .navbar-home"),
-	].filter(Boolean);
-
-	const anchor = candidates.find((el) => _is_visible(el) && _is_visible(el.parentElement));
-	if (!anchor || !anchor.parentElement) return false;
+	if (!document.body) return false;
 
 	const btn = document.createElement("button");
 	btn.id = "odk-customize-toggle";
-	btn.className = "btn-reset nav-link text-muted odk-customize-toggle";
+	btn.className = "odk-customize-toggle";
 	btn.title = __("Customize Desk");
 	btn.setAttribute("aria-label", __("Customize Desk"));
 	btn.innerHTML = `<svg class="icon icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:16px;height:16px;">
@@ -331,25 +405,35 @@ origen_desk_kit.mount_toggle = function () {
 			origen_desk_kit.editor.open();
 		}
 	});
-	anchor.parentElement.insertBefore(btn, anchor);
-	// Verify it actually rendered visibly; if the chosen anchor turned out to be
-	// in a hidden subtree after all, back the change out and let the retry loop
-	// try again rather than leaving an invisible button in the DOM.
-	if (!_is_visible(btn)) {
-		btn.remove();
-		return false;
-	}
+	document.body.appendChild(btn);
 	return true;
 };
 
 $(document).ready(() => {
 	if (!frappe.user || !frappe.user.has_role("System Manager")) return;
+
+	// Restoring an in-progress edit is deliberately INDEPENDENT of mounting the
+	// navbar toggle. An earlier version chained them, and restore then failed on
+	// heavier pages (e.g. a list view loaded directly) where the navbar mounts
+	// later — the panel attaches to <body> and resolves slots defensively, so it
+	// has no reason to wait for the navbar.
+	if (!origen_desk_kit.editor.is_open) {
+		origen_desk_kit.editor.restore_session();
+	}
+
 	// The navbar renders asynchronously after boot — retry briefly, then give up
 	// quietly rather than polling forever.
-	if (origen_desk_kit.mount_toggle()) return;
-	let attempts = 0;
-	const interval = setInterval(() => {
-		attempts += 1;
-		if (origen_desk_kit.mount_toggle() || attempts > 20) clearInterval(interval);
-	}, 300);
+	if (!origen_desk_kit.mount_toggle()) {
+		let attempts = 0;
+		const interval = setInterval(() => {
+			attempts += 1;
+			if (origen_desk_kit.mount_toggle() || attempts > 20) clearInterval(interval);
+		}, 300);
+	}
+
+	// Slot-dependent parts of the restored preview (navbar icon order/visibility)
+	// need the navbar to exist; re-apply once shortly after, cheaply and idempotently.
+	if (origen_desk_kit.editor.is_open) {
+		setTimeout(() => origen_desk_kit.editor.is_open && origen_desk_kit.editor.apply_preview(), 1500);
+	}
 });

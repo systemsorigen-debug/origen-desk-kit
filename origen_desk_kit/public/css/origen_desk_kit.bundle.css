@@ -69,20 +69,37 @@ html.odk-theme .page-content a:not(.btn):not(.dropdown-item) {
    highlighting) — kept in this always-loaded stylesheet since the editor
    toggle itself is part of the always-on bundle, even though editing logic
    lives in origen_desk_kit_editor.js and only activates for System Managers. */
-/* ODK's own navbar toggle button — styled to sit alongside Frappe 16's own
-   navbar buttons (which use .btn-reset.nav-link.text-muted). */
+/* ODK's own floating toggle. Deliberately body-level and self-contained rather
+   than injected into Frappe's navbar: Frappe 16 renders the top navbar only on
+   the workspace page, so a navbar-anchored control could never appear on list
+   or form pages. Fixed palette for the same reason the panel has one — it must
+   stay visible against whatever colours are being edited. */
 .odk-customize-toggle {
+	position: fixed;
+	right: 18px;
+	bottom: 18px;
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	cursor: pointer;
-	background: none;
+	background: #171717;
+	color: #ffffff;
 	border: none;
-	padding: 4px;
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+	z-index: 940;
 }
 
 .odk-customize-toggle:hover {
-	color: var(--odk-accent-color, var(--text-color, inherit));
+	background: #383838;
+}
+
+/* While the panel is open it owns the right edge and carries its own
+   Cancel/Save, so the floating button steps out of the way. */
+html.odk-editing .odk-customize-toggle {
+	display: none;
 }
 
 .odk-editor-overlay {
