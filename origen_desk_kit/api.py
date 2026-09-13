@@ -18,6 +18,7 @@ from frappe.utils.file_manager import save_file
 
 from origen_desk_kit.cache import get_config_version
 from origen_desk_kit.permissions import check_customize_permission
+from origen_desk_kit.rule_validation import validate_element_rules
 from origen_desk_kit.layout_schema import DEFAULT_LAYOUT_CONFIG, migrate_layout_config
 
 COLOR_FIELDS = (
@@ -73,16 +74,29 @@ def save_theme_draft(theme: str, data):
 		if field in data:
 			doc.set(field, data[field])
 	if "layout_config" in data:
-		doc.layout_config = json.dumps(data["layout_config"])
+		layout = data["layout_config"] or {}
+		# Server-side re-validation: the client checks too, but a client-side
+		# check is not a boundary.
+		validate_element_rules(layout.get("element_rules"))
+		doc.layout_config = json.dumps(layout)
 	doc.save()
 	return {"config_version": get_config_version()}
 
 
 def _get_file_bytes(file_url: str) -> bytes | None:
+	"""Read a File's raw bytes.
+
+	`encodings=[]` is load-bearing: File.get_content() otherwise walks
+	FILE_ENCODING_OPTIONS and *decodes* the content, returning a str whenever one
+	of those encodings happens to succeed. Re-encoding that str to UTF-8 silently
+	changes every byte above 127 — a 373-byte zip came back as 386 bytes, and an
+	imported PNG logo would have been quietly corrupted the same way. An empty
+	list skips the decode loop and returns the bytes as they are on disk.
+	"""
 	if not file_url:
 		return None
 	file_doc = frappe.get_last_doc("File", {"file_url": file_url})
-	content = file_doc.get_content()
+	content = file_doc.get_content(encodings=[])
 	return content if isinstance(content, bytes) else content.encode("utf-8")
 
 
@@ -128,6 +142,40 @@ def export_theme(theme: str):
 	frappe.local.response.type = "download"
 
 
+# Magic-byte signatures. Extensions are attacker-controlled in a zip, so the
+# file's actual content decides — and SVG is rejected outright rather than
+# pretend-sanitized: it is a document that can carry script and external
+# references, not an ordinary image.
+IMAGE_SIGNATURES = (
+	(b"\x89PNG\r\n\x1a\n", "png"),
+	(b"\xff\xd8\xff", "jpg"),
+)
+
+
+def _sniff_image_type(content: bytes) -> str | None:
+	for signature, kind in IMAGE_SIGNATURES:
+		if content.startswith(signature):
+			return kind
+	# WEBP is RIFF....WEBP
+	if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+		return "webp"
+	return None
+
+
+def _validate_imported_image(filename: str, content: bytes):
+	if not content:
+		frappe.throw(_("Image {0} in the bundle is empty.").format(filename))
+	head = content[:512].lstrip()
+	if head[:5].lower() == b"<?xml" or b"<svg" in head[:200].lower():
+		frappe.throw(
+			_("{0} is an SVG. SVG images aren't accepted in theme bundles — an SVG is a document that can carry scripts, not a plain image. Use PNG, JPEG or WEBP.").format(filename)
+		)
+	if not _sniff_image_type(content):
+		frappe.throw(
+			_("{0} isn't a PNG, JPEG or WEBP image (checked by file content, not by its name).").format(filename)
+		)
+
+
 def _unique_theme_name(base: str) -> str:
 	name = base
 	suffix = 1
@@ -158,7 +206,9 @@ def import_theme(file_url: str):
 		for field in EXPORT_FIELDS:
 			if field in theme_json:
 				new_doc.set(field, theme_json[field])
-		new_doc.layout_config = json.dumps(migrate_layout_config(theme_json.get("layout_config") or {}))
+		imported_layout = migrate_layout_config(theme_json.get("layout_config") or {})
+		validate_element_rules(imported_layout.get("element_rules"))
+		new_doc.layout_config = json.dumps(imported_layout)
 		new_doc.insert()
 
 		for field in IMAGE_FIELDS:
@@ -169,6 +219,7 @@ def import_theme(file_url: str):
 				file_bytes = zf.read(filename)
 			except KeyError:
 				continue
+			_validate_imported_image(filename, file_bytes)
 			saved = save_file(filename, file_bytes, "Origen Desk Theme", new_doc.name, is_private=0)
 			new_doc.set(field, saved.file_url)
 

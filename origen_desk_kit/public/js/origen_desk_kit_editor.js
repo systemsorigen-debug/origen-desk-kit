@@ -236,6 +236,13 @@ origen_desk_kit.editor = {
 				</div>
 			</div>
 			<div class="odk-panel-section">
+				<div style="font-weight:600;margin-bottom:6px;">${__("Element Styles")}</div>
+				<button class="btn btn-xs btn-default" data-action="pick-element" style="width:100%;margin-bottom:8px;">
+					${__("Pick an element to style")}
+				</button>
+				<div class="odk-rule-list" data-region="rule-list">${this._rules_html()}</div>
+			</div>
+			<div class="odk-panel-section">
 				<div style="font-weight:600;margin-bottom:6px;">${__("Advanced")}</div>
 				<textarea class="odk-input" data-field="custom_css" rows="4" style="width:100%;font-family:monospace;font-size:11px;" placeholder="${__("Custom CSS, scoped with .odk-theme where practical")}">${this.draft.custom_css || ""}</textarea>
 			</div>
@@ -292,11 +299,244 @@ origen_desk_kit.editor = {
 		</ul>`;
 	},
 
+
+	// ---- element rules ------------------------------------------------------
+
+	_rules() {
+		if (!Array.isArray(this.draft.layout_config.element_rules)) {
+			this.draft.layout_config.element_rules = [];
+		}
+		return this.draft.layout_config.element_rules;
+	},
+
+	_rules_html() {
+		const rules = this._rules();
+		if (!rules.length) {
+			return `<div class="text-muted" style="font-size:11px;">${__("No element styles yet. Pick an element to add one.")}</div>`;
+		}
+		// Listed in array order because that IS the cascade order — a later rule
+		// beats an earlier one at equal specificity.
+		return rules
+			.map((rule) => {
+				const count = origen_desk_kit.count_matches(rule.selector);
+				const scope = rule.scope === "global" ? __("everywhere") : __("this page");
+				const name = frappe.utils.escape_html(rule.label || rule.selector);
+				return `<div class="odk-rule" data-rule-id="${rule.id}">
+					<div class="odk-rule-head">
+						<input type="checkbox" data-rule-enabled="${rule.id}" ${rule.enabled === false ? "" : "checked"}>
+						<span class="odk-rule-label" title="${frappe.utils.escape_html(rule.selector)}">${name}</span>
+						<button class="btn btn-xs" data-rule-edit="${rule.id}">&#9998;</button>
+						<button class="btn btn-xs" data-rule-delete="${rule.id}">&times;</button>
+					</div>
+					<div class="odk-rule-meta">${scope} &middot; ${__("matches")} ${count}</div>
+				</div>`;
+			})
+			.join("");
+	},
+
+	_refresh_rule_list() {
+		const region = this.panel_el && this.panel_el.querySelector('[data-region="rule-list"]');
+		if (!region) return;
+		region.innerHTML = this._rules_html();
+		this._wire_rule_list(region);
+	},
+
+	start_pick() {
+		origen_desk_kit.picker.start((el) => this.open_rule_dialog(el));
+	},
+
+	open_rule_dialog(el, existing_rule) {
+		const narrow = existing_rule ? existing_rule.selector : origen_desk_kit.generate_narrow_selector(el);
+		const group = el ? origen_desk_kit.generate_group_selector(el) : narrow;
+		const rule = existing_rule || {
+			id: frappe.utils.get_random(12),
+			label: "",
+			selector: narrow,
+			scope: "global",
+			styles: {},
+			force: {},
+			enabled: true,
+		};
+		const route_key = origen_desk_kit.get_odk_route_key();
+		const THIS_EL = __("This element");
+		const ALL_LIKE = __("All elements like this");
+		const EVERYWHERE = __("Everywhere");
+		const THIS_PAGE = __("This page only");
+
+		const d = new frappe.ui.Dialog({
+			title: __("Style element"),
+			size: "small",
+			fields: [
+				{ fieldname: "selector", fieldtype: "Data", label: __("Selector"), default: rule.selector, reqd: 1 },
+				{ fieldname: "match_info", fieldtype: "HTML" },
+				{
+					fieldname: "breadth", fieldtype: "Select", label: __("Applies to"),
+					options: [THIS_EL, ALL_LIKE].join("\n"),
+					default: rule.selector === group ? ALL_LIKE : THIS_EL,
+				},
+				{
+					fieldname: "scope", fieldtype: "Select", label: __("Where"),
+					options: [EVERYWHERE, THIS_PAGE].join("\n"),
+					default: rule.scope === "global" ? EVERYWHERE : THIS_PAGE,
+					description: __("This page = {0}", [route_key]),
+				},
+				{ fieldname: "label", fieldtype: "Data", label: __("Name (optional)"), default: rule.label },
+				{ fieldname: "sec", fieldtype: "Section Break", label: __("Style") },
+				{ fieldname: "color", fieldtype: "Color", label: __("Text colour"), default: rule.styles["color"] },
+				{ fieldname: "background_color", fieldtype: "Color", label: __("Background"), default: rule.styles["background-color"] },
+				{ fieldname: "col", fieldtype: "Column Break" },
+				{ fieldname: "font_size", fieldtype: "Data", label: __("Font size"), default: rule.styles["font-size"] },
+				{ fieldname: "font_weight", fieldtype: "Select", label: __("Font weight"), options: ["", "400", "500", "600", "700"].join("\n"), default: rule.styles["font-weight"] },
+				{ fieldname: "sec2", fieldtype: "Section Break", label: __("Box") },
+				{ fieldname: "border_radius", fieldtype: "Data", label: __("Corner radius"), default: rule.styles["border-radius"] },
+				{ fieldname: "border_color", fieldtype: "Color", label: __("Border colour"), default: rule.styles["border-color"] },
+				{ fieldname: "col2", fieldtype: "Column Break" },
+				{ fieldname: "padding", fieldtype: "Data", label: __("Padding"), default: rule.styles["padding"] },
+				{ fieldname: "display_none", fieldtype: "Check", label: __("Hide this element"), default: rule.styles["display"] === "none" ? 1 : 0 },
+				{ fieldname: "sec3", fieldtype: "Section Break", label: __("Advanced") },
+				{
+					fieldname: "advanced", fieldtype: "Small Text", label: __("Extra properties"),
+					default: this._advanced_text(rule),
+					description: __("One per line, property: value. Custom properties (--my-var) allowed. End a line with ! to force it over Frappe's own styling."),
+				},
+			],
+			primary_action_label: existing_rule ? __("Update") : __("Add"),
+			primary_action: (values) => {
+				const built = this._rule_from_dialog(rule, values, THIS_PAGE);
+				if (!built) return;
+				d.hide();
+				this._refresh_rule_list();
+				this.apply_preview();
+			},
+		});
+
+		// Live match count — the consequence must be visible BEFORE saving.
+		const render_match = () => {
+			const sel = d.get_value("selector");
+			const check = origen_desk_kit.validate_selector(sel);
+			const wrapper = d.fields_dict.match_info.$wrapper;
+			if (!check.ok) {
+				wrapper.html(`<div class="text-danger" style="font-size:11px;">${frappe.utils.escape_html(check.error)}</div>`);
+				return;
+			}
+			const count = origen_desk_kit.count_matches(sel);
+			const warn = count > origen_desk_kit.LIMITS.BROAD_WARN_THRESHOLD;
+			const tail = warn ? " — " + __("that's a lot of elements; check this is what you meant") : "";
+			wrapper.html(`<div style="font-size:11px;" class="${warn ? "text-warning" : "text-muted"}">${__("Matches")}: <b>${count}</b>${tail}</div>`);
+			origen_desk_kit.flash_matches(sel);
+		};
+		d.fields_dict.selector.$input.on("input", frappe.utils.debounce(render_match, 200));
+		d.fields_dict.breadth.$input.on("change", () => {
+			d.set_value("selector", d.get_value("breadth") === ALL_LIKE ? group : narrow);
+			render_match();
+		});
+		d.show();
+		render_match();
+	},
+
+	_advanced_text(rule) {
+		const known = ["color", "background-color", "font-size", "font-weight", "border-radius", "border-color", "padding", "display"];
+		return Object.keys(rule.styles || {})
+			.filter((k) => !known.includes(k))
+			.map((k) => `${k}: ${rule.styles[k]}${(rule.force || {})[k] ? " !" : ""}`)
+			.join("\n");
+	},
+
+	_rule_from_dialog(rule, values, this_page_label) {
+		const styles = {};
+		const force = {};
+		const put = (prop, val) => {
+			if (val !== undefined && val !== null && String(val).trim() !== "") styles[prop] = String(val).trim();
+		};
+		put("color", values.color);
+		put("background-color", values.background_color);
+		put("font-size", values.font_size);
+		put("font-weight", values.font_weight);
+		put("border-radius", values.border_radius);
+		put("border-color", values.border_color);
+		put("padding", values.padding);
+		if (values.display_none) styles["display"] = "none";
+
+		for (const line of (values.advanced || "").split("\n")) {
+			const text = line.trim();
+			if (!text) continue;
+			const idx = text.indexOf(":");
+			if (idx === -1) {
+				frappe.msgprint(__("Couldn't read '{0}' — use property: value", [text]));
+				return null;
+			}
+			const prop = text.slice(0, idx).trim();
+			let val = text.slice(idx + 1).trim();
+			if (val.endsWith("!")) {
+				force[prop] = true;
+				val = val.slice(0, -1).trim();
+			}
+			const check = origen_desk_kit.validate_declaration(prop, val);
+			if (!check.ok) {
+				frappe.msgprint(check.error);
+				return null;
+			}
+			styles[prop] = val;
+		}
+
+		rule.selector = (values.selector || "").trim();
+		rule.label = (values.label || "").trim();
+		rule.scope = values.scope === this_page_label ? { route: origen_desk_kit.get_odk_route_key() } : "global";
+		rule.styles = styles;
+		rule.force = force;
+
+		const verdict = origen_desk_kit.validate_rule(rule);
+		if (!verdict.ok) {
+			frappe.msgprint(verdict.error);
+			return null;
+		}
+		const rules = this._rules();
+		if (!rules.find((r) => r.id === rule.id)) {
+			if (rules.length >= origen_desk_kit.LIMITS.MAX_RULES) {
+				frappe.msgprint(__("You've reached the maximum of {0} element styles.", [origen_desk_kit.LIMITS.MAX_RULES]));
+				return null;
+			}
+			rules.push(rule);
+		}
+		return rule;
+	},
+
+	_wire_rule_list(region) {
+		region.querySelectorAll("[data-rule-enabled]").forEach((el) => {
+			el.addEventListener("change", () => {
+				const rule = this._rules().find((r) => r.id === el.getAttribute("data-rule-enabled"));
+				if (rule) {
+					rule.enabled = el.checked;
+					this.apply_preview();
+				}
+			});
+		});
+		region.querySelectorAll("[data-rule-delete]").forEach((el) => {
+			el.addEventListener("click", () => {
+				const id = el.getAttribute("data-rule-delete");
+				this.draft.layout_config.element_rules = this._rules().filter((r) => r.id !== id);
+				this._refresh_rule_list();
+				this.apply_preview();
+			});
+		});
+		region.querySelectorAll("[data-rule-edit]").forEach((el) => {
+			el.addEventListener("click", () => {
+				const rule = this._rules().find((r) => r.id === el.getAttribute("data-rule-edit"));
+				if (rule) this.open_rule_dialog(null, rule);
+			});
+		});
+	},
+
 	_wire_panel_events(panel, resolved) {
 		panel.querySelectorAll("[data-field]").forEach((el) => {
 			el.addEventListener("input", () => this._on_field_change(el));
 			el.addEventListener("change", () => this._on_field_change(el));
 		});
+		const pick = panel.querySelector('[data-action="pick-element"]');
+		if (pick) pick.addEventListener("click", () => this.start_pick());
+		const ruleRegion = panel.querySelector('[data-region="rule-list"]');
+		if (ruleRegion) this._wire_rule_list(ruleRegion);
+
 		panel.querySelector('[data-action="save"]').addEventListener("click", () => this.save());
 		panel.querySelector('[data-action="cancel"]').addEventListener("click", () => this.cancel());
 		panel.querySelector('[data-action="reset"]').addEventListener("click", () => this.reset());
@@ -415,8 +655,15 @@ origen_desk_kit.mount_toggle = function () {
 	document.body.appendChild(btn);
 	return true;
 };
-
-$(document).ready(() => {
+/*
+ * Explicit initialization — deliberately NOT a $(document).ready() at import time.
+ *
+ * ES module imports are evaluated before the importing module's body, so a ready
+ * handler registered here would run regardless of the ?odk=off safe-mode check in
+ * the bundle entry. Every ODK module is side-effect-free on import and gets
+ * initialized explicitly from the entry point, after that check. Standing rule.
+ */
+origen_desk_kit.init_editor = function () {
 	// Capability HINT from boot, not a security boundary — the server re-checks
 	// every call. See origen_desk_kit/permissions.py.
 	if (!frappe.boot.odk || !frappe.boot.odk.can_customize) return;
@@ -445,4 +692,4 @@ $(document).ready(() => {
 	if (origen_desk_kit.editor.is_open) {
 		setTimeout(() => origen_desk_kit.editor.is_open && origen_desk_kit.editor.apply_preview(), 1500);
 	}
-});
+};

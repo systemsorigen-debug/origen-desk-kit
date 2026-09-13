@@ -18,6 +18,8 @@
  */
 import "./layout_schema.js";
 import "./slot_registry.js";
+import "./element_rules.js";
+import "./element_picker.js";
 import "./origen_desk_kit_editor.js";
 
 frappe.provide("origen_desk_kit");
@@ -174,6 +176,7 @@ origen_desk_kit.apply_theme = function (theme) {
 
 	origen_desk_kit.apply_navbar_visibility(theme.layout_config);
 	origen_desk_kit.apply_branding(theme);
+	origen_desk_kit.apply_element_rules(theme.layout_config);
 	origen_desk_kit.apply_custom_css(theme.custom_css);
 };
 
@@ -231,6 +234,38 @@ origen_desk_kit.reset_branding = function () {
 	}
 	const favicon = document.getElementById("odk-favicon");
 	if (favicon) favicon.remove();
+};
+
+/*
+ * Element rules are applied as ONE owned <style> element, replaced wholesale —
+ * same discipline as apply_custom_css(). Because it's a stylesheet rather than
+ * inline styles, rules survive SPA re-renders for free: nothing needs
+ * re-applying on route change, only the data-odk-route attribute updates.
+ */
+origen_desk_kit._rules_style_el = null;
+origen_desk_kit.apply_element_rules = function (layout_config) {
+	if (origen_desk_kit._rules_style_el) {
+		origen_desk_kit._rules_style_el.remove();
+		origen_desk_kit._rules_style_el = null;
+	}
+	const rules = (layout_config && layout_config.element_rules) || [];
+	if (!rules.length) return;
+	const css = origen_desk_kit.compile_rules(rules);
+	if (!css) return;
+	const style = document.createElement("style");
+	style.id = "odk-element-rules";
+	style.textContent = css;
+	document.head.appendChild(style);
+	origen_desk_kit._rules_style_el = style;
+};
+
+/** Stamp the canonical route key so page-scoped rules can match it. */
+origen_desk_kit.stamp_route = function () {
+	try {
+		document.documentElement.setAttribute("data-odk-route", origen_desk_kit.get_odk_route_key());
+	} catch (e) {
+		/* never let route stamping break a page */
+	}
 };
 
 origen_desk_kit._custom_style_el = null;
@@ -294,6 +329,7 @@ origen_desk_kit.apply_navbar_visibility = function (layout_config) {
 origen_desk_kit.disable = function () {
 	origen_desk_kit.clear_owned_vars();
 	origen_desk_kit.reset_branding();
+	origen_desk_kit.apply_element_rules(null);
 	origen_desk_kit.apply_custom_css(null);
 	document.documentElement.classList.remove("odk-theme", "odk-sidebar-hidden");
 	document.querySelectorAll(".odk-hidden").forEach((el) => el.classList.remove("odk-hidden"));
@@ -314,6 +350,36 @@ origen_desk_kit.boot_and_apply = function () {
 	origen_desk_kit.apply_theme(odk.theme);
 };
 
+/*
+ * Safe mode. Checked before ANY ODK initialization so a theme bad enough to
+ * break the page still can't stop you recovering: ?odk=off disables every
+ * runtime behaviour — CSS variables, element rules, slot manipulation, editor
+ * mount, route listeners, the floating toggle — and never writes to the
+ * database. It's a viewing mode, not a state change.
+ *
+ * This works only because every ODK module is side-effect-free on import
+ * (they define functions and nothing else); all initialization happens here,
+ * after this check.
+ */
+origen_desk_kit.is_safe_mode = function () {
+	try {
+		return new URLSearchParams(window.location.search).get("odk") === "off";
+	} catch (e) {
+		return false;
+	}
+};
+
 $(document).ready(() => {
+	if (origen_desk_kit.is_safe_mode()) {
+		console.info("[Origen Desk Kit] safe mode (?odk=off) — all customization disabled for this page load.");
+		return;
+	}
+	origen_desk_kit.stamp_route();
 	origen_desk_kit.boot_and_apply();
+	origen_desk_kit.init_editor();
+
+	// Page-scoped rules need the route attribute to track SPA navigation.
+	if (frappe.router && frappe.router.on) {
+		frappe.router.on("change", () => origen_desk_kit.stamp_route());
+	}
 });

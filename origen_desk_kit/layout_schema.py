@@ -4,31 +4,39 @@ layout_config is a JSON blob the visual editor writes. It's versioned so a theme
 saved by an older app version keeps working after the schema grows, instead of
 breaking silently. Add a new SCHEMA_VERSION + a `_migrate_v<N>_to_v<N+1>` function
 when the shape changes; never mutate old migrations in place.
+
+Each migration returns data stamped with *its own* target version, so the runner
+steps 0 -> 1 -> 2 rather than jumping to "current" — otherwise adding v3 later
+would silently skip whatever v2 was supposed to do to old records.
 """
 
 import copy
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # Navbar item keys match slot_registry.js. Defaults reflect what actually exists
 # on Frappe 16 (verified against a live Desk session): search, notifications,
 # today's events, changelog feed, user menu. "help" is intentionally absent —
 # Frappe 16's redesigned navbar has no Help dropdown; the slot registry still
 # knows about it for other versions and resolves it as unavailable here.
-DEFAULT_LAYOUT_CONFIG = {
-	"schema_version": SCHEMA_VERSION,
-	"slots": {
-		"navbar_icons": {
-			"order": ["search", "notifications", "todays_events", "changelog_feed", "avatar"],
-			"visible": ["search", "notifications", "todays_events", "changelog_feed", "avatar"],
-		},
-		"logo": {"position": "left", "width": 32},
-		"sidebar": {"visible": True, "width": 240},
-		"page_head": {"density": "comfortable"},
+_SLOT_DEFAULTS = {
+	"navbar_icons": {
+		"order": ["search", "notifications", "todays_events", "changelog_feed", "avatar"],
+		"visible": ["search", "notifications", "todays_events", "changelog_feed", "avatar"],
 	},
+	"logo": {"position": "left", "width": 32},
+	"sidebar": {"visible": True, "width": 240},
+	"page_head": {"density": "comfortable"},
 }
 
-KNOWN_SLOTS = ("navbar_icons", "logo", "sidebar", "page_head")
+DEFAULT_LAYOUT_CONFIG = {
+	"schema_version": SCHEMA_VERSION,
+	"slots": copy.deepcopy(_SLOT_DEFAULTS),
+	# v2: per-element styling rules written by the Customize Desk element picker.
+	"element_rules": [],
+}
+
+KNOWN_SLOTS = tuple(_SLOT_DEFAULTS.keys())
 
 
 def _migrate_v0_to_v1(data: dict) -> dict:
@@ -37,7 +45,7 @@ def _migrate_v0_to_v1(data: dict) -> dict:
 	Carries over any of the known slot keys if a caller already had them, otherwise
 	falls back to defaults for the rest.
 	"""
-	migrated = copy.deepcopy(DEFAULT_LAYOUT_CONFIG)
+	migrated = {"schema_version": 1, "slots": copy.deepcopy(_SLOT_DEFAULTS)}
 	if isinstance(data, dict):
 		for key in KNOWN_SLOTS:
 			if key in data:
@@ -45,9 +53,19 @@ def _migrate_v0_to_v1(data: dict) -> dict:
 	return migrated
 
 
+def _migrate_v1_to_v2(data: dict) -> dict:
+	"""v1 -> v2: introduce element_rules. Nothing else about a v1 theme changes."""
+	migrated = copy.deepcopy(data)
+	rules = migrated.get("element_rules")
+	migrated["element_rules"] = rules if isinstance(rules, list) else []
+	migrated["schema_version"] = 2
+	return migrated
+
+
 # Keyed by the version being migrated FROM.
 MIGRATIONS = {
 	0: _migrate_v0_to_v1,
+	1: _migrate_v1_to_v2,
 }
 
 
@@ -72,4 +90,8 @@ def migrate_layout_config(data: dict | None) -> dict:
 		version = data.get("schema_version", version + 1)
 
 	data["schema_version"] = SCHEMA_VERSION
+	# Defensive: a theme written by a future/altered client could carry a v2 marker
+	# without the key. Never hand the renderer a missing element_rules.
+	if not isinstance(data.get("element_rules"), list):
+		data["element_rules"] = []
 	return data
