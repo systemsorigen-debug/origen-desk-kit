@@ -53,5 +53,25 @@ Verified end to end against a live, logged-in **Frappe 16.18.2** Desk session:
   suffixed copy rather than overwriting
 - A non-System-Manager user is rejected server-side, not merely hidden from the UI
 
-Not yet verified: **Frappe 16.25.0** (the other version in use on the sibling stack) — the slot registry is
-expected to hold, but run the same checks before relying on it there.
+### Frappe 16.25.0 — partially verified, and the slot registry needs calibration
+
+A read-only audit of 16.25.0's source confirms **everything the theming engine depends on is present**:
+`only_for`, `get_roles`, the Administrator short-circuit, `add_permission`/`setup_custom_perms`, the cache
+primitives, `extend_bootinfo`, `save_file`, `File.get_content(encodings=…)`, the `app_include_js/css`
+consumption, `bundled_asset`'s manifest rule, the `Role`/`Custom DocPerm` doctypes, `frappe.user.has_role`,
+`frappe.router`/`get_route`, and **all twelve CSS tokens** ODK overrides.
+
+What has drifted is the **navbar DOM**, which is exactly what the slot registry is built to absorb:
+
+| Marker | 16.18.2 | 16.25.0 |
+|---|---|---|
+| `#brand-logo` | navbar `<img>` | not in Desk source — the logo comes from `sidebar_header.js` via `frappe.boot.app_data[0].app_logo_url` |
+| `#icon-bell` | notification icon | not present |
+| `.dropdown-notifications` | present | present |
+| `.dropdown-navbar-user` | present | present (`sidebar.html`) |
+
+So on 16.25.0 expect colours, fonts, density, element rules, import/export and permissions to work, while the
+**logo and notification slots may report "unavailable"** until a 16.25 entry is added to
+`public/js/slot_registry.js`. That degradation is by design — an unresolved slot hides one control and never
+breaks the page — but it does mean navbar icon ordering is un-calibrated there. Adding that entry needs a live
+16.25 Desk session to read the real markup; it was deliberately not guessed.
