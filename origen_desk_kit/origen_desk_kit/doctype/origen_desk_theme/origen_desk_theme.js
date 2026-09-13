@@ -3,6 +3,10 @@ frappe.ui.form.on("Origen Desk Theme", {
 		if (frm.is_new()) {
 			return;
 		}
+		// Capability hint only; api.py re-checks every one of these calls.
+		if (!frappe.boot.odk || !frappe.boot.odk.can_customize) {
+			return;
+		}
 
 		frm.add_custom_button(__("Set as Active Theme"), () => {
 			frappe.call({

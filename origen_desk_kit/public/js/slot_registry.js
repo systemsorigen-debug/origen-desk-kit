@@ -102,7 +102,7 @@ origen_desk_kit.SLOT_REGISTRY = {
  * Resolves every slot against the current DOM. Never throws — a slot that
  * can't be found comes back available:false, and callers decide what to do:
  * the runtime engine skips it silently, the editor shows a visible
- * "unavailable on this Frappe version" note so a System Manager isn't left
+ * "unavailable on this Frappe version" note so the person configuring it isn't left
  * wondering why a control does nothing.
  */
 origen_desk_kit.resolve_slots = function () {

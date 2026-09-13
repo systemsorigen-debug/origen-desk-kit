@@ -1,6 +1,8 @@
 frappe.ui.form.on("Origen Desk Kit Settings", {
 	refresh(frm) {
-		frm.add_custom_button(__("Import Theme"), () => {
+		const can_customize = !!(frappe.boot.odk && frappe.boot.odk.can_customize);
+
+		if (can_customize) frm.add_custom_button(__("Import Theme"), () => {
 			const dialog = new frappe.ui.Dialog({
 				title: __("Import Theme"),
 				fields: [
@@ -33,7 +35,7 @@ frappe.ui.form.on("Origen Desk Kit Settings", {
 			dialog.show();
 		});
 
-		if (frm.doc.enabled && frm.doc.active_theme && frappe.user.has_role("System Manager")) {
+		if (frm.doc.enabled && frm.doc.active_theme && frappe.boot.odk && frappe.boot.odk.can_customize) {
 			frm.add_custom_button(__("Open Customize Editor"), () => {
 				frappe.set_route("");
 				setTimeout(() => {

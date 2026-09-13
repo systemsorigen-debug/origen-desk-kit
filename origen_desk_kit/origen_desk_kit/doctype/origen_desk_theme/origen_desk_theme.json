@@ -166,7 +166,7 @@
    "fieldtype": "Code",
    "label": "Custom CSS",
    "options": "CSS",
-   "description": "Applied on every Desk page while this theme is active. Scope rules with an .odk-theme ancestor selector where practical. System Manager only — same trust level as Client Script."
+   "description": "Applied on every Desk page while this theme is active. Scope rules with an .odk-theme ancestor selector where practical. Restricted to users who can customize Desk (Administrator plus any Allowed Roles) — same trust level as Client Script."
   }
  ],
  "index_web_pages_for_search": 1,
@@ -176,20 +176,7 @@
  "module": "Origen Desk Kit",
  "name": "Origen Desk Theme",
  "owner": "Administrator",
- "permissions": [
-  {
-   "create": 1,
-   "delete": 1,
-   "email": 1,
-   "export": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "System Manager",
-   "share": 1,
-   "write": 1
-  }
- ],
+ "permissions": [],
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": [],

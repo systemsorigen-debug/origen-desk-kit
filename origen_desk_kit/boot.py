@@ -10,6 +10,7 @@ import frappe
 
 from origen_desk_kit.cache import get_config_version
 from origen_desk_kit.layout_schema import migrate_layout_config
+from origen_desk_kit.permissions import can_customize
 
 THEME_FIELDS = (
 	"name",
@@ -34,7 +35,17 @@ THEME_FIELDS = (
 
 def get_odk_boot_data() -> dict:
 	config_version = get_config_version()
-	data = {"enabled": False, "config_version": config_version, "theme": None}
+	# can_customize is a UI capability HINT only — it tells the client whether to
+	# render the editor controls. It is computed at boot, so an already-open
+	# session keeps a stale value until its next Desk load. The authoritative
+	# boundary is check_customize_permission() on every whitelisted method, which
+	# runs regardless of what a stale client believes.
+	data = {
+		"enabled": False,
+		"config_version": config_version,
+		"theme": None,
+		"can_customize": can_customize(),
+	}
 
 	settings = frappe.get_cached_doc("Origen Desk Kit Settings")
 	if not settings.enabled or not settings.active_theme:

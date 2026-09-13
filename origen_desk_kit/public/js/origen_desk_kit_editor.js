@@ -79,7 +79,13 @@ origen_desk_kit.editor = {
 
 	open() {
 		const odk = frappe.boot.odk;
-		if (!odk || !odk.enabled || !odk.theme) {
+		// open() is a public entry point, so it carries its own check rather than
+		// trusting whichever caller reached it.
+		if (!odk || !odk.can_customize) {
+			frappe.msgprint(__("You don't have permission to customize Desk."));
+			return;
+		}
+		if (!odk.enabled || !odk.theme) {
 			frappe.msgprint(
 				__("Origen Desk Kit is disabled, or no theme is active. Set an active theme in Origen Desk Kit Settings first.")
 			);
@@ -303,7 +309,7 @@ origen_desk_kit.editor = {
 			nativeLink.addEventListener("click", (e) => {
 				e.preventDefault();
 				frappe.msgprint(
-					__("Use the Edit button at the bottom of the left sidebar (visible to System Managers) to reorder or hide workspace items — that's Frappe's own native editor, ODK doesn't duplicate it.")
+					__("Use the Edit button at the bottom of the left sidebar (visible to users who can customize Desk) to reorder or hide workspace items — that's Frappe's own native editor, ODK doesn't duplicate it.")
 				);
 			});
 		}
@@ -355,7 +361,8 @@ origen_desk_kit.editor = {
 };
 
 /*
- * Toggle entrypoint, System Manager only.
+ * Toggle entrypoint. Shown to the Administrator and to anyone holding a role
+ * listed in Origen Desk Kit Settings -> Allowed Roles.
  *
  * NOT frappe.ui.toolbar.add_dropdown_button(): that helper resolves its parent
  * via $("#navbar-" + label.toLowerCase()), and a live check against Frappe
@@ -410,7 +417,9 @@ origen_desk_kit.mount_toggle = function () {
 };
 
 $(document).ready(() => {
-	if (!frappe.user || !frappe.user.has_role("System Manager")) return;
+	// Capability HINT from boot, not a security boundary — the server re-checks
+	// every call. See origen_desk_kit/permissions.py.
+	if (!frappe.boot.odk || !frappe.boot.odk.can_customize) return;
 
 	// Restoring an in-progress edit is deliberately INDEPENDENT of mounting the
 	// navbar toggle. An earlier version chained them, and restore then failed on

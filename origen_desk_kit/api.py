@@ -1,9 +1,11 @@
 """Whitelisted entrypoints for the Customize Desk editor and Settings form.
 
-Every mutation here enforces System Manager server-side (frappe.only_for), never
-relying on the UI hiding a button as the actual security boundary — and every
-write still goes through Document.save()/insert(), so doctype-level permission
-checks and validate() (which re-runs layout_config migration) apply uniformly.
+Every mutation here calls check_customize_permission() server-side — the single
+authorization choke point (origen_desk_kit/permissions.py), which allows the
+Administrator always and any role configured in Origen Desk Kit Settings. The UI
+hiding a button is never the security boundary. Every write still goes through
+Document.save()/insert(), so doctype-level permission checks and validate()
+(which re-runs layout_config migration) apply uniformly.
 """
 
 import io
@@ -15,6 +17,7 @@ from frappe import _
 from frappe.utils.file_manager import save_file
 
 from origen_desk_kit.cache import get_config_version
+from origen_desk_kit.permissions import check_customize_permission
 from origen_desk_kit.layout_schema import DEFAULT_LAYOUT_CONFIG, migrate_layout_config
 
 COLOR_FIELDS = (
@@ -35,7 +38,7 @@ IMAGE_FIELDS = ("logo", "logo_dark", "favicon")
 
 @frappe.whitelist()
 def set_active_theme(theme: str):
-	frappe.only_for("System Manager")
+	check_customize_permission()
 	if not frappe.db.exists("Origen Desk Theme", theme):
 		frappe.throw(_("Theme {0} not found").format(theme))
 	settings = frappe.get_single("Origen Desk Kit Settings")
@@ -45,7 +48,7 @@ def set_active_theme(theme: str):
 
 @frappe.whitelist()
 def reset_theme_to_defaults(theme: str):
-	frappe.only_for("System Manager")
+	check_customize_permission()
 	doc = frappe.get_doc("Origen Desk Theme", theme)
 	for field in COLOR_FIELDS:
 		doc.set(field, None)
@@ -62,7 +65,7 @@ def save_theme_draft(theme: str, data):
 	"""The editor's Save action. `data` is the in-memory draft — the DB is only
 	ever written here, never by the editor patching the DOM and reading it back.
 	"""
-	frappe.only_for("System Manager")
+	check_customize_permission()
 	if isinstance(data, str):
 		data = json.loads(data)
 	doc = frappe.get_doc("Origen Desk Theme", theme)
@@ -95,7 +98,7 @@ def export_theme(theme: str):
 	schema_version) plus the actual logo/logo_dark/favicon image files — not a
 	bare JSON referencing /files/... paths that break on a different install.
 	"""
-	frappe.only_for("System Manager")
+	check_customize_permission()
 	doc = frappe.get_doc("Origen Desk Theme", theme)
 
 	exported = {field: doc.get(field) for field in EXPORT_FIELDS}
@@ -139,7 +142,7 @@ def import_theme(file_url: str):
 	"""Never overwrites an existing theme of the same name — always creates a
 	new one, suffixed on collision.
 	"""
-	frappe.only_for("System Manager")
+	check_customize_permission()
 	bundle_bytes = _get_file_bytes(file_url)
 	if not bundle_bytes:
 		frappe.throw(_("Could not read the uploaded file."))
