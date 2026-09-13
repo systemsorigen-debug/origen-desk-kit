@@ -1,3 +1,25 @@
+/*
+ * Single esbuild entry point for all ODK-authored JS.
+ *
+ * These are side-effect imports, not separate hooks.py includes, for a specific
+ * reason: frappe's include_script() emits a plain <script src> with NO cache-
+ * busting query string, and bundled_asset() only hash-renames files matching
+ * *.bundle.js. Plain files under public/js are therefore served at a stable path
+ * with Cache-Control: max-age=43200 — so a browser keeps running yesterday's
+ * code for up to 12 hours after a deploy. That actually bit a user: a rebuilt
+ * editor.js was live on the server while their browser still ran the old one.
+ * Everything ODK authors now rides the hashed bundle filename, which changes on
+ * every build, so a normal page load always picks up current code.
+ *
+ * sortable.min.js deliberately stays a separate plain include: it's a UMD build
+ * that assigns window.Sortable only when loaded as a classic script (esbuild
+ * would treat it as CJS and the global would never be set), and being a pinned
+ * third-party file that never changes, a long cache on it is desirable.
+ */
+import "./layout_schema.js";
+import "./slot_registry.js";
+import "./origen_desk_kit_editor.js";
+
 frappe.provide("origen_desk_kit");
 
 /*
@@ -278,6 +300,12 @@ origen_desk_kit.disable = function () {
 };
 
 origen_desk_kit.boot_and_apply = function () {
+	// If the editor restored an in-progress draft on this load, that draft owns
+	// the page — re-applying the saved theme here would wipe the preview the user
+	// is mid-way through. (Bundling made both $(document).ready handlers run in
+	// one file, so this ordering now matters.)
+	if (origen_desk_kit.editor && origen_desk_kit.editor.is_open) return;
+
 	const odk = frappe.boot && frappe.boot.odk;
 	if (!odk || !odk.enabled || !odk.theme) {
 		origen_desk_kit.disable();

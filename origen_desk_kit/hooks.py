@@ -9,15 +9,22 @@ app_license = "mit"
 required_apps = []
 
 # Includes in <head> — always-on runtime theming engine, every Desk page, no per-doctype wiring.
+# Bare bundle name, NOT a /assets/... path: bundled_asset() only consults the
+# hashed-asset manifest when the path does not start with "/assets" (see
+# frappe/utils/jinja_globals.py), so a full path silently opts out of
+# cache-busting and pins users to a stale stylesheet for up to 12 hours.
 app_include_css = [
-	"/assets/origen_desk_kit/css/origen_desk_kit.bundle.css",
+	"origen_desk_kit.bundle.css",
 ]
+# Only two entries on purpose. Everything ODK authors is imported into
+# origen_desk_kit.bundle.js, because only *.bundle.js filenames get hashed by
+# frappe's asset pipeline — plain public/js files are served at a stable path
+# with a 12h cache and no version string, so they go stale in users' browsers
+# after a deploy. sortable.min.js stays plain: it's a UMD that only sets
+# window.Sortable when loaded as a classic script, and it never changes.
 app_include_js = [
 	"/assets/origen_desk_kit/js/sortable.min.js",
-	"/assets/origen_desk_kit/js/layout_schema.js",
-	"/assets/origen_desk_kit/js/slot_registry.js",
-	"/assets/origen_desk_kit/js/origen_desk_kit.bundle.js",
-	"/assets/origen_desk_kit/js/origen_desk_kit_editor.js",
+	"origen_desk_kit.bundle.js",
 ]
 
 # Boot
