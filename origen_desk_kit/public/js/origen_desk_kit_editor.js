@@ -25,11 +25,40 @@ frappe.provide("origen_desk_kit");
  */
 const ODK_DRAFT_KEY = "odk_editor_draft";
 
+// Named shadow presets for the toolbar chrome's Panel Shadow select field.
+const ODK_SHADOW_VALUES = {
+	None: "none",
+	Small: "0 1px 4px rgba(0, 0, 0, 0.12)",
+	Medium: "-2px 0 12px rgba(0, 0, 0, 0.08)",
+	Large: "-4px 0 24px rgba(0, 0, 0, 0.18)",
+};
+
+// Fixed, known set of panel sections — mirrors KNOWN_SECTION_KEYS in
+// origen_theme_toolbar.py and slot_registry.js's own fixed-known-slots
+// philosophy. An unrecognized section_key from a stale/future boot payload
+// is simply skipped when building the tab strip, never throws.
+const ODK_SECTION_LABELS = {
+	colors: () => __("Colors"),
+	typography: () => __("Typography"),
+	navbar: () => __("Navbar"),
+	sidebar: () => __("Sidebar"),
+	logo: () => __("Logo"),
+	element_styles: () => __("Element Styles"),
+	advanced: () => __("Advanced"),
+};
+
 origen_desk_kit.editor = {
 	is_open: false,
 	draft: null,
 	theme_name: null,
 	panel_el: null,
+	// Tab-strip state — survives re-renders within one panel session (Save,
+	// theme-chrome refresh, Preview enter/exit) but resets on a fresh open().
+	active_tab: null,
+	active_advanced_kind: "css",
+	active_advanced_scope: "global",
+	_config: null,
+	_preview_overrides: null,
 
 	persist_session() {
 		try {
@@ -94,6 +123,13 @@ origen_desk_kit.editor = {
 		this.theme_name = odk.theme.name;
 		this.draft = JSON.parse(JSON.stringify(odk.theme));
 		this.is_open = true;
+		// A fresh open() always starts from the default tab, unlike a re-render
+		// mid-session (Save, chrome refresh, Preview) which keeps whatever the
+		// admin was looking at.
+		this.active_tab = null;
+		this.active_advanced_kind = "css";
+		this.active_advanced_scope = "global";
+		this._preview_overrides = null;
 		this.render_panel();
 		this.apply_preview();
 	},
@@ -102,6 +138,10 @@ origen_desk_kit.editor = {
 		this.is_open = false;
 		this.clear_session();
 		this.remove_panel();
+		// Also exits Preview mode (render_toolbar_preview reuses this same
+		// button) — the next real open() resolves toolbar chrome from
+		// frappe.boot.odk.toolbar again, not the previewed draft.
+		this._preview_overrides = null;
 		// Re-render from the last-saved theme, discarding the draft entirely —
 		// no frappe.call happens on Cancel.
 		origen_desk_kit.apply_theme(frappe.boot.odk && frappe.boot.odk.theme);
@@ -175,89 +215,289 @@ origen_desk_kit.editor = {
 
 	render_panel() {
 		this.remove_panel();
+		this._config = origen_desk_kit.resolve_toolbar_config(this._preview_overrides);
 		const resolved = origen_desk_kit.resolve_slots();
+		this._resolved_slots = resolved;
+
+		// Visible, known sections in configured order — an unrecognized/removed
+		// section_key from a stale boot payload is skipped, never throws
+		// (slot_registry.js's own tolerance for unavailable slots).
+		let sections = (this._config.sections || []).filter((s) => s.visible && ODK_SECTION_LABELS[s.section_key]);
+		if (!sections.length) sections = [{ section_key: "colors", label: "" }];
+		const keys = sections.map((s) => s.section_key);
+		if (!this.active_tab || !keys.includes(this.active_tab)) {
+			this.active_tab = keys.includes(this._config.default_tab) ? this._config.default_tab : keys[0];
+		}
+
+		const tabs_html = `
+			<div class="odk-panel-tabs" role="tablist">
+				${sections
+					.map(
+						(s) => `<button type="button" class="odk-panel-tab ${s.section_key === this.active_tab ? "is-active" : ""}" data-tab="${s.section_key}" role="tab">${frappe.utils.escape_html(s.label || ODK_SECTION_LABELS[s.section_key]())}</button>`
+					)
+					.join("")}
+			</div>
+			<div class="odk-panel-body" data-region="tab-body">${this._render_tab(this.active_tab, resolved)}</div>
+		`;
+
 		const panel = document.createElement("div");
 		panel.className = "odk-panel";
 		panel.innerHTML = `
-			<h4>${__("Customize Desk")}</h4>
-			<div class="odk-panel-section">
-				<div style="font-weight:600;margin-bottom:6px;">${__("Colors")}</div>
-				${this._color_row("primary_color", __("Primary"))}
-				${this._color_row("accent_color", __("Accent"))}
-				${this._color_row("navbar_background", __("Navbar Background"))}
-				${this._color_row("sidebar_background", __("Sidebar Background"))}
-				${this._color_row("page_background", __("Page Background"))}
-				${this._color_row("text_color", __("Text"))}
+			<div class="odk-panel-header odk-panel-drag-handle">
+				<h4>${__("Customize Desk")}</h4>
+				<div class="odk-panel-subtitle">${__("Customize the Frappe Desk appearance")}</div>
 			</div>
-			<div class="odk-panel-section">
-				<div style="font-weight:600;margin-bottom:6px;">${__("Typography & Density")}</div>
-				<div class="odk-panel-row">
-					<label>${__("Font")}</label>
-					<select class="odk-input" data-field="font_family">
-						${Object.keys(origen_desk_kit.FONT_STACKS)
-							.map((f) => `<option value="${f}" ${this.draft.font_family === f ? "selected" : ""}>${f}</option>`)
-							.join("")}
-					</select>
-				</div>
-				<div class="odk-panel-row">
-					<label>${__("Density")}</label>
-					<select class="odk-input" data-field="density">
-						${["Compact", "Comfortable", "Spacious"]
-							.map((d) => `<option value="${d}" ${this.draft.density === d ? "selected" : ""}>${d}</option>`)
-							.join("")}
-					</select>
-				</div>
-			</div>
-			<div class="odk-panel-section">
-				<div style="font-weight:600;margin-bottom:6px;">${__("Navbar Icons")}</div>
-				${this._navbar_icons_html(resolved.navbar_icons)}
-			</div>
-			<div class="odk-panel-section">
-				<div style="font-weight:600;margin-bottom:6px;">${__("Sidebar")}</div>
-				${this._availability_note(resolved.sidebar)}
-				<div class="odk-panel-row">
-					<label>${__("Visible")}</label>
-					<input type="checkbox" class="odk-input" data-field="sidebar_visible" ${this._sidebar().visible !== false ? "checked" : ""}>
-				</div>
-				<div class="odk-panel-row">
-					<label>${__("Width (px)")}</label>
-					<input type="number" class="odk-input" data-field="sidebar_width" min="160" max="400" value="${this._sidebar().width || 240}">
-				</div>
-				<div class="odk-panel-row">
-					<a href="#" data-action="open-native-sidebar-editor">${__("Reorder sidebar items (native editor)")} &rarr;</a>
-				</div>
-			</div>
-			<div class="odk-panel-section">
-				<div style="font-weight:600;margin-bottom:6px;">${__("Logo")}</div>
-				${this._availability_note(resolved.logo)}
-				<div class="odk-panel-row">
-					<label>${__("Width (px)")}</label>
-					<input type="number" class="odk-input" data-field="logo_width" min="16" max="80" value="${this._logo().width || 32}">
-				</div>
-			</div>
-			<div class="odk-panel-section">
-				<div style="font-weight:600;margin-bottom:6px;">${__("Element Styles")}</div>
-				<button class="btn btn-xs btn-default" data-action="pick-element" style="width:100%;margin-bottom:8px;">
-					${__("Pick an element to style")}
-				</button>
-				<div class="odk-rule-list" data-region="rule-list">${this._rules_html()}</div>
-			</div>
-			<div class="odk-panel-section">
-				<div style="font-weight:600;margin-bottom:6px;">${__("Advanced")}</div>
-				<textarea class="odk-input" data-field="custom_css" rows="4" style="width:100%;font-family:monospace;font-size:11px;" placeholder="${__("Custom CSS, scoped with .odk-theme where practical")}">${this.draft.custom_css || ""}</textarea>
-			</div>
+			${this._render_body_html(tabs_html)}
 			<div class="odk-panel-actions">
-				<button class="btn btn-sm btn-primary" data-action="save">${__("Save")}</button>
-				<button class="btn btn-sm btn-default" data-action="cancel">${__("Cancel")}</button>
-				<button class="btn btn-sm btn-danger" data-action="reset" style="margin-left:auto;">${__("Reset")}</button>
+				<button class="btn btn-sm btn-danger" data-action="reset">${__("Reset")}</button>
+				<div class="odk-panel-actions-right">
+					<button class="btn btn-sm btn-default" data-action="cancel">${__("Cancel")}</button>
+					<button class="btn btn-sm btn-primary" data-action="save">${__("Save")}</button>
+				</div>
 			</div>
+			${this._config.resizable ? '<div class="odk-resize-handle"></div>' : ""}
 		`;
 		document.body.appendChild(panel);
 		this.panel_el = panel;
 		// Hides the floating toggle while the panel is open — the panel has its
 		// own Cancel/Save, and the two would otherwise overlap on the right edge.
 		document.documentElement.classList.add("odk-editing");
+		this._apply_chrome(panel);
+
+		if (this._config.draggable) {
+			origen_desk_kit.make_draggable(panel, panel.querySelector(".odk-panel-drag-handle"), "odk:customize-panel-position");
+		}
+		if (this._config.resizable) {
+			const handle = panel.querySelector(".odk-resize-handle");
+			if (handle) {
+				origen_desk_kit.make_resizable(panel, handle, this._config.remember_position ? "odk:customize-panel-size" : null, {
+					minWidth: this._config.panel_min_width,
+					maxWidth: this._config.panel_max_width,
+					minHeight: this._config.panel_min_height,
+					maxHeight: this._config.panel_max_height,
+				});
+			}
+		}
+
 		this._wire_panel_events(panel, resolved);
+		this._wire_tab_events(panel, resolved);
+
+		// Toolbar-chrome advanced JS — exactly once per real render (open, Save,
+		// Reset, Preview enter/exit). Tab clicks never reach here (they only swap
+		// .odk-panel-body via _wire_tab_events), so no extra re-run guard is needed.
+		origen_desk_kit.run_toolbar_custom_js(this._config.custom_js_global, panel);
+		if (origen_desk_kit.toolbar_route_matches(this._config.page_route)) {
+			origen_desk_kit.run_toolbar_custom_js(this._config.custom_js_page, panel);
+		}
+	},
+
+	/** Applies the resolved toolbar config's chrome (colors/shape/size/font) as
+	 * CSS custom properties + inline size on the panel element. Re-callable on
+	 * its own (see apply_toolbar_chrome) without rebuilding any DOM. */
+	_apply_chrome(panel) {
+		const c = this._config;
+		const set = (name, value) => {
+			if (value !== undefined && value !== null && value !== "") panel.style.setProperty(name, value);
+			else panel.style.removeProperty(name);
+		};
+		set("--odk-panel-bg", c.panel_background);
+		set("--odk-panel-text", c.panel_text_color);
+		set("--odk-panel-header", c.panel_header_background || c.panel_background);
+		set("--odk-panel-border", c.panel_border_color);
+		set("--odk-panel-shadow", ODK_SHADOW_VALUES[c.panel_shadow] || null);
+		set("--odk-panel-radius", c.panel_radius != null ? `${c.panel_radius}px` : null);
+		set("--odk-tab-height", c.tab_height != null ? `${c.tab_height}px` : null);
+		set("--odk-tab-radius", c.tab_radius != null ? `${c.tab_radius}px` : null);
+		set("--odk-header-height", c.header_height != null ? `${c.header_height}px` : null);
+		// --odk-toolbar-font-family, deliberately NOT --odk-font-family: that
+		// other variable name is the content theme's own (set on <html> by
+		// apply_theme()). Reusing it here meant "Toolbar Font = Default" fell
+		// through to whatever font the content theme had chosen instead of a
+		// real independent default, since removing an inline override on this
+		// element just inherits the ancestor's value for the same variable name.
+		if (c.font_family && c.font_family !== "Default (System Font)") {
+			origen_desk_kit.ensure_font_loaded(c.font_family);
+			const stack = origen_desk_kit.FONT_STACKS[c.font_family];
+			set("--odk-toolbar-font-family", stack);
+		} else {
+			set("--odk-toolbar-font-family", null);
+		}
+		if (c.panel_width) panel.style.width = `${c.panel_width}px`;
+		if (c.panel_height) panel.style.height = `${c.panel_height}px`;
+
+		// Default docked position only applies until the first drag — once a
+		// position is saved, make_draggable's own load_position() takes over.
+		if (!origen_desk_kit.has_saved_position("odk:customize-panel-position")) {
+			origen_desk_kit.apply_default_corner(panel, c);
+		}
+	},
+
+	/** Chrome-only refresh for an already-open panel (theme flip) — never
+	 * rebuilds the tab DOM, so active_tab, active_advanced_kind/scope, scroll
+	 * position, and any unsaved draft field values are all left untouched. */
+	apply_toolbar_chrome() {
+		if (!this.panel_el) return;
+		this._config = origen_desk_kit.resolve_toolbar_config(this._preview_overrides);
+		this._apply_chrome(this.panel_el);
+	},
+
+	_render_tab(key, resolved) {
+		const fn = this[`_tab_${key}`];
+		return fn ? fn.call(this, resolved) : "";
+	},
+
+	_wire_tab_events(panel) {
+		panel.querySelectorAll("[data-tab]").forEach((btn) => {
+			btn.addEventListener("click", () => {
+				if (btn.getAttribute("data-tab") === this.active_tab) return;
+				this.active_tab = btn.getAttribute("data-tab");
+				panel.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("is-active", b === btn));
+				const body = panel.querySelector('[data-region="tab-body"]');
+				body.innerHTML = this._render_tab(this.active_tab, this._resolved_slots);
+				// Re-wire only what the freshly-rendered tab body needs — the
+				// panel-wide listeners (Save/Cancel/Reset/tabs) are unaffected.
+				this._wire_panel_events(panel, this._resolved_slots, body);
+			});
+		});
+	},
+
+	/** custom_html (toolbar chrome) wraps the tab strip + active tab body —
+	 * never the panel's header/footer, which stay the app's own regardless. */
+	_render_body_html(tabs_html) {
+		const template = this._config.custom_html && this._config.custom_html.trim();
+		if (!template) return tabs_html;
+		if (template.includes("<!-- odk:sections -->")) {
+			return template.replace("<!-- odk:sections -->", tabs_html);
+		}
+		return template + tabs_html;
+	},
+
+	_tab_colors() {
+		return `
+			${this._color_row("primary_color", __("Primary"))}
+			${this._color_row("accent_color", __("Accent"))}
+			${this._color_row("page_background", __("Page Background"))}
+			${this._color_row("text_color", __("Text"))}
+			<div class="odk-panel-hint">${__("Blank = Frappe's own color. Text auto-picks black/white from Page Background when left blank.")}</div>
+		`;
+	},
+
+	_tab_typography() {
+		return `
+			<div class="odk-panel-row">
+				<label>${__("Font")}</label>
+				<select class="odk-input" data-field="font_family">
+					${Object.keys(origen_desk_kit.FONT_STACKS)
+						.map((f) => `<option value="${f}" ${this.draft.font_family === f ? "selected" : ""}>${f}</option>`)
+						.join("")}
+				</select>
+			</div>
+			<div class="odk-panel-row">
+				<label>${__("Font Size")}</label>
+				<select class="odk-input" data-field="font_size">
+					${["Default (14px)", "12px", "13px", "14px", "15px", "16px", "17px", "18px"]
+						.map((s) => `<option value="${s}" ${this.draft.font_size === s ? "selected" : ""}>${s}</option>`)
+						.join("")}
+				</select>
+			</div>
+			<div class="odk-panel-row">
+				<label>${__("Density")}</label>
+				<select class="odk-input" data-field="density">
+					${["Compact", "Comfortable", "Spacious"]
+						.map((d) => `<option value="${d}" ${this.draft.density === d ? "selected" : ""}>${d}</option>`)
+						.join("")}
+				</select>
+			</div>
+			<div class="odk-panel-hint">${__("\"Default\" leaves Frappe's own font/size untouched — nothing is applied unless you pick a value here.")}</div>
+		`;
+	},
+
+	_tab_navbar(resolved) {
+		return `
+			${this._color_row("navbar_background", __("Background"))}
+			${this._color_row("navbar_text_color", __("Text"))}
+			<div class="odk-panel-hint">${__("Text auto-picks black/white from Background when left blank. Also applies to every page's title bar.")}</div>
+			<div class="odk-panel-subsection-label">${__("Icons")}</div>
+			${this._navbar_icons_html(resolved.navbar_icons)}
+		`;
+	},
+
+	_tab_sidebar(resolved) {
+		return `
+			${this._availability_note(resolved.sidebar)}
+			${this._color_row("sidebar_background", __("Background"))}
+			${this._color_row("sidebar_text_color", __("Text"))}
+			<div class="odk-panel-hint">${__("Text auto-picks black/white from Background when left blank.")}</div>
+			<div class="odk-panel-row">
+				<label>${__("Visible")}</label>
+				<input type="checkbox" class="odk-input" data-field="sidebar_visible" ${this._sidebar().visible !== false ? "checked" : ""}>
+			</div>
+			<div class="odk-panel-row">
+				<label>${__("Width (px)")}</label>
+				<input type="number" class="odk-input" data-field="sidebar_width" min="160" max="400" value="${this._sidebar().width || 240}">
+			</div>
+			<div class="odk-panel-row">
+				<a href="#" data-action="open-native-sidebar-editor">${__("Reorder sidebar items (native editor)")} &rarr;</a>
+			</div>
+		`;
+	},
+
+	_tab_logo(resolved) {
+		return `
+			${this._availability_note(resolved.logo)}
+			<div class="odk-panel-row">
+				<label>${__("Width (px)")}</label>
+				<input type="number" class="odk-input" data-field="logo_width" min="16" max="80" value="${this._logo().width || 32}">
+			</div>
+		`;
+	},
+
+	_tab_element_styles() {
+		return `
+			<button class="btn btn-xs btn-default" data-action="pick-element" style="width:100%;margin-bottom:8px;">
+				${__("Pick an element to style")}
+			</button>
+			<div class="odk-rule-list" data-region="rule-list">${this._rules_html()}</div>
+		`;
+	},
+
+	/** Nested tabs: CSS|JS, each with Global|Page Specific — restructures the
+	 * theme's own existing custom_css/custom_js/page_css/page_js fields (this
+	 * is the CONTENT theme's advanced code, unrelated to the toolbar chrome's
+	 * own custom_css_global/etc. on the Origen Theme Toolbar doctype, which is
+	 * never edited from inside this panel — see origen_theme_toolbar.js). */
+	_tab_advanced() {
+		const kind = this.active_advanced_kind;
+		const scope = this.active_advanced_scope;
+		const kind_tabs = ["css", "js"]
+			.map((k) => `<button type="button" class="odk-subtab ${k === kind ? "is-active" : ""}" data-advanced-kind="${k}">${k.toUpperCase()}</button>`)
+			.join("");
+		const scope_tabs = ["global", "page"]
+			.map(
+				(s) =>
+					`<button type="button" class="odk-subtab ${s === scope ? "is-active" : ""}" data-advanced-scope="${s}">${s === "global" ? __("Global") : __("Page Specific")}</button>`
+			)
+			.join("");
+
+		let body;
+		if (kind === "css" && scope === "global") {
+			body = `<textarea class="odk-input odk-code-input" data-field="custom_css" rows="8" placeholder="${__("Applied on every Desk page. Scope with .odk-theme where practical.")}">${this.draft.custom_css || ""}</textarea>`;
+		} else if (kind === "css" && scope === "page") {
+			body = `<div class="odk-panel-hint">${__("This page")}: ${this._current_route_label()}</div>
+				<textarea class="odk-input odk-code-input" data-field="page_css" rows="8" placeholder="${__("Applied only while viewing this page.")}">${this._page_style("css")}</textarea>`;
+		} else if (kind === "js" && scope === "global") {
+			body = `<textarea class="odk-input odk-code-input" data-field="custom_js" rows="8" placeholder="${__("Runs once per page boot.")}">${this.draft.custom_js || ""}</textarea>`;
+		} else {
+			body = `<div class="odk-panel-hint">${__("This page")}: ${this._current_route_label()}</div>
+				<textarea class="odk-input odk-code-input" data-field="page_js" rows="8" placeholder="${__("Re-runs every time this page is opened — write it idempotently.")}">${this._page_style("js")}</textarea>`;
+		}
+
+		return `
+			<div class="odk-subtabs">${kind_tabs}</div>
+			<div class="odk-subtabs">${scope_tabs}</div>
+			<div data-region="advanced-body">${body}</div>
+			<div class="odk-panel-hint odk-panel-warning">${__("JavaScript runs with administrator-level Desk privileges (same trust level as a Client Script). Use trusted code only.")}</div>
+		`;
 	},
 
 	_sidebar() {
@@ -265,6 +505,28 @@ origen_desk_kit.editor = {
 	},
 	_logo() {
 		return (this.draft.layout_config.slots && this.draft.layout_config.slots.logo) || { position: "left", width: 32 };
+	},
+
+	// "Current Page" CSS/JS read/write against this route's entry in
+	// layout_config.page_styles — created on first write, never assumed present.
+	_current_route() {
+		return origen_desk_kit.get_odk_route_key();
+	},
+	_current_route_label() {
+		// Human-readable, not the raw key ("form/vendor" -> "Form / Vendor") —
+		// just enough so the admin isn't staring at a bare route slug while
+		// editing what "this page" actually refers to.
+		const route = this._current_route();
+		if (route === "home") return __("Workspace / Home");
+		return route
+			.split("/")
+			.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+			.join(" / ");
+	},
+	_page_style(kind) {
+		const styles = this.draft.layout_config.page_styles || {};
+		const entry = styles[this._current_route()];
+		return (entry && entry[kind]) || "";
 	},
 
 	_color_row(field, label) {
@@ -381,18 +643,39 @@ origen_desk_kit.editor = {
 					description: __("This page = {0}", [route_key]),
 				},
 				{ fieldname: "label", fieldtype: "Data", label: __("Name (optional)"), default: rule.label },
-				{ fieldname: "sec", fieldtype: "Section Break", label: __("Style") },
+				{ fieldname: "sec", fieldtype: "Section Break", label: __("Colors") },
 				{ fieldname: "color", fieldtype: "Color", label: __("Text colour"), default: rule.styles["color"] },
 				{ fieldname: "background_color", fieldtype: "Color", label: __("Background"), default: rule.styles["background-color"] },
-				{ fieldname: "col", fieldtype: "Column Break" },
+				{ fieldname: "sec_typography", fieldtype: "Section Break", label: __("Typography") },
 				{ fieldname: "font_size", fieldtype: "Data", label: __("Font size"), default: rule.styles["font-size"] },
 				{ fieldname: "font_weight", fieldtype: "Select", label: __("Font weight"), options: ["", "400", "500", "600", "700"].join("\n"), default: rule.styles["font-weight"] },
+				{ fieldname: "col_typography", fieldtype: "Column Break" },
+				{
+					fieldname: "font_family", fieldtype: "Select", label: __("Font family"),
+					options: ["", ...Object.keys(origen_desk_kit.FONT_STACKS)].join("\n"),
+					// Stored styles carry the resolved CSS stack, not the label — reverse-
+					// lookup which label produced it (blank if a custom stack was typed via
+					// Advanced, which still works, just won't populate this dropdown).
+					default: Object.keys(origen_desk_kit.FONT_STACKS).find((k) => origen_desk_kit.FONT_STACKS[k] === rule.styles["font-family"]) || "",
+				},
+				{ fieldname: "line_height", fieldtype: "Data", label: __("Line height"), default: rule.styles["line-height"] },
+				{ fieldname: "text_align", fieldtype: "Select", label: __("Text alignment"), options: ["", "left", "center", "right", "justify"].join("\n"), default: rule.styles["text-align"] },
 				{ fieldname: "sec2", fieldtype: "Section Break", label: __("Box") },
 				{ fieldname: "border_radius", fieldtype: "Data", label: __("Corner radius"), default: rule.styles["border-radius"] },
 				{ fieldname: "border_color", fieldtype: "Color", label: __("Border colour"), default: rule.styles["border-color"] },
+				{ fieldname: "border_width", fieldtype: "Data", label: __("Border width"), default: rule.styles["border-width"] },
+				{ fieldname: "border_style", fieldtype: "Select", label: __("Border style"), options: ["", "solid", "dashed", "dotted", "none"].join("\n"), default: rule.styles["border-style"] },
 				{ fieldname: "col2", fieldtype: "Column Break" },
 				{ fieldname: "padding", fieldtype: "Data", label: __("Padding"), default: rule.styles["padding"] },
+				{ fieldname: "margin", fieldtype: "Data", label: __("Margin"), default: rule.styles["margin"] },
+				{ fieldname: "sec_size", fieldtype: "Section Break", label: __("Size") },
+				{ fieldname: "width", fieldtype: "Data", label: __("Width"), default: rule.styles["width"] },
+				{ fieldname: "col_size", fieldtype: "Column Break" },
+				{ fieldname: "height", fieldtype: "Data", label: __("Height"), default: rule.styles["height"] },
+				{ fieldname: "sec_visibility", fieldtype: "Section Break", label: __("Visibility") },
 				{ fieldname: "display_none", fieldtype: "Check", label: __("Hide this element"), default: rule.styles["display"] === "none" ? 1 : 0 },
+				{ fieldname: "col_visibility", fieldtype: "Column Break" },
+				{ fieldname: "opacity", fieldtype: "Data", label: __("Opacity (0-1)"), default: rule.styles["opacity"] },
 				{ fieldname: "sec3", fieldtype: "Section Break", label: __("Advanced") },
 				{
 					fieldname: "advanced", fieldtype: "Small Text", label: __("Extra properties"),
@@ -411,6 +694,9 @@ origen_desk_kit.editor = {
 		});
 
 		// Live match count — the consequence must be visible BEFORE saving.
+		// New rules get pick-time self-match guaranteed by element_picker.js now,
+		// so a 0-match new-rule selector should be rare — this stays as a visible
+		// safety net, not the primary defense.
 		const render_match = () => {
 			const sel = d.get_value("selector");
 			const check = origen_desk_kit.validate_selector(sel);
@@ -420,9 +706,20 @@ origen_desk_kit.editor = {
 				return;
 			}
 			const count = origen_desk_kit.count_matches(sel);
-			const warn = count > origen_desk_kit.LIMITS.BROAD_WARN_THRESHOLD;
-			const tail = warn ? " — " + __("that's a lot of elements; check this is what you meant") : "";
-			wrapper.html(`<div style="font-size:11px;" class="${warn ? "text-warning" : "text-muted"}">${__("Matches")}: <b>${count}</b>${tail}</div>`);
+			const broad = count > origen_desk_kit.LIMITS.BROAD_WARN_THRESHOLD;
+			// This dialog only ever opens against the page the element was just
+			// picked on, so for a brand-new rule (not editing an existing one),
+			// 0 matches here is diagnostic of a real generation problem — not the
+			// expected "different route" case, which only shows up later in the
+			// rule-list card. Existing rules keep the plain informational style.
+			const suspicious = !existing_rule && count === 0;
+			const cls = broad || suspicious ? "text-warning" : "text-muted";
+			const tail = broad
+				? " — " + __("that's a lot of elements; check this is what you meant")
+				: suspicious
+					? " — " + __("this doesn't match the element you just picked; check the selector")
+					: "";
+			wrapper.html(`<div style="font-size:11px;" class="${cls}">${__("Matches")}: <b>${count}</b>${tail}</div>`);
 			origen_desk_kit.flash_matches(sel);
 		};
 		d.fields_dict.selector.$input.on("input", frappe.utils.debounce(render_match, 200));
@@ -435,7 +732,11 @@ origen_desk_kit.editor = {
 	},
 
 	_advanced_text(rule) {
-		const known = ["color", "background-color", "font-size", "font-weight", "border-radius", "border-color", "padding", "display"];
+		const known = [
+			"color", "background-color", "font-size", "font-weight", "font-family", "line-height", "text-align",
+			"border-radius", "border-color", "border-width", "border-style", "padding", "margin",
+			"width", "height", "display", "opacity",
+		];
 		return Object.keys(rule.styles || {})
 			.filter((k) => !known.includes(k))
 			.map((k) => `${k}: ${rule.styles[k]}${(rule.force || {})[k] ? " !" : ""}`)
@@ -452,9 +753,24 @@ origen_desk_kit.editor = {
 		put("background-color", values.background_color);
 		put("font-size", values.font_size);
 		put("font-weight", values.font_weight);
+		if (values.font_family) {
+			const stack = origen_desk_kit.FONT_STACKS[values.font_family];
+			if (stack) {
+				put("font-family", stack);
+				origen_desk_kit.ensure_font_loaded(values.font_family);
+			}
+		}
+		put("line-height", values.line_height);
+		put("text-align", values.text_align);
 		put("border-radius", values.border_radius);
 		put("border-color", values.border_color);
+		put("border-width", values.border_width);
+		put("border-style", values.border_style);
 		put("padding", values.padding);
+		put("margin", values.margin);
+		put("width", values.width);
+		put("height", values.height);
+		put("opacity", values.opacity);
 		if (values.display_none) styles["display"] = "none";
 
 		for (const line of (values.advanced || "").split("\n")) {
@@ -527,20 +843,40 @@ origen_desk_kit.editor = {
 		});
 	},
 
-	_wire_panel_events(panel, resolved) {
-		panel.querySelectorAll("[data-field]").forEach((el) => {
+	_wire_panel_events(panel, resolved, root) {
+		root = root || panel;
+
+		root.querySelectorAll("[data-field]").forEach((el) => {
 			el.addEventListener("input", () => this._on_field_change(el));
 			el.addEventListener("change", () => this._on_field_change(el));
 		});
-		const pick = panel.querySelector('[data-action="pick-element"]');
+		const pick = root.querySelector('[data-action="pick-element"]');
 		if (pick) pick.addEventListener("click", () => this.start_pick());
-		const ruleRegion = panel.querySelector('[data-region="rule-list"]');
+		const ruleRegion = root.querySelector('[data-region="rule-list"]');
 		if (ruleRegion) this._wire_rule_list(ruleRegion);
 
-		panel.querySelector('[data-action="save"]').addEventListener("click", () => this.save());
-		panel.querySelector('[data-action="cancel"]').addEventListener("click", () => this.cancel());
-		panel.querySelector('[data-action="reset"]').addEventListener("click", () => this.reset());
-		const nativeLink = panel.querySelector('[data-action="open-native-sidebar-editor"]');
+		root.querySelectorAll("[data-advanced-kind]").forEach((btn) => {
+			btn.addEventListener("click", () => {
+				this.active_advanced_kind = btn.getAttribute("data-advanced-kind");
+				this._rerender_advanced(panel, resolved);
+			});
+		});
+		root.querySelectorAll("[data-advanced-scope]").forEach((btn) => {
+			btn.addEventListener("click", () => {
+				this.active_advanced_scope = btn.getAttribute("data-advanced-scope");
+				this._rerender_advanced(panel, resolved);
+			});
+		});
+
+		// Save/Cancel/Reset/native-sidebar-link live outside the tab body, so
+		// they're only ever present (and only need wiring) on the first, full
+		// panel render — a tab-body-only re-render's root never contains them.
+		if (root === panel) {
+			panel.querySelector('[data-action="save"]').addEventListener("click", () => this.save());
+			panel.querySelector('[data-action="cancel"]').addEventListener("click", () => this.cancel());
+			panel.querySelector('[data-action="reset"]').addEventListener("click", () => this.reset());
+		}
+		const nativeLink = root.querySelector('[data-action="open-native-sidebar-editor"]');
 		if (nativeLink) {
 			// Deliberately not a frappe.set_route() deep link — the exact route for
 			// Frappe's own sidebar/workspace editor wasn't confirmed against source
@@ -554,7 +890,7 @@ origen_desk_kit.editor = {
 			});
 		}
 
-		panel.querySelectorAll("[data-nav-visible]").forEach((el) => {
+		root.querySelectorAll("[data-nav-visible]").forEach((el) => {
 			el.addEventListener("change", () => {
 				const key = el.getAttribute("data-nav-visible");
 				const slot = this.draft.layout_config.slots.navbar_icons;
@@ -566,7 +902,7 @@ origen_desk_kit.editor = {
 			});
 		});
 
-		const sortableEl = panel.querySelector("#odk-navbar-sortable");
+		const sortableEl = root.querySelector("#odk-navbar-sortable");
 		if (sortableEl && window.Sortable) {
 			Sortable.create(sortableEl, {
 				animation: 150,
@@ -583,6 +919,16 @@ origen_desk_kit.editor = {
 		}
 	},
 
+	/** Re-renders just the Advanced tab's inner body after switching its
+	 * CSS/JS or Global/Page-Specific sub-tab — mirrors the outer tab click
+	 * handler (_wire_tab_events) at one level deeper. */
+	_rerender_advanced(panel, resolved) {
+		const body = panel.querySelector('[data-region="tab-body"]');
+		if (!body) return;
+		body.innerHTML = this._tab_advanced();
+		this._wire_panel_events(panel, resolved, body);
+	},
+
 	_on_field_change(el) {
 		const field = el.getAttribute("data-field");
 		let value = el.type === "checkbox" ? el.checked : el.value;
@@ -593,6 +939,12 @@ origen_desk_kit.editor = {
 			this.draft.layout_config.slots.sidebar.width = parseInt(value, 10) || 240;
 		} else if (field === "logo_width") {
 			this.draft.layout_config.slots.logo.width = parseInt(value, 10) || 32;
+		} else if (field === "page_css" || field === "page_js") {
+			if (!this.draft.layout_config.page_styles) this.draft.layout_config.page_styles = {};
+			const route = this._current_route();
+			const entry = this.draft.layout_config.page_styles[route] || { css: "", js: "" };
+			entry[field === "page_css" ? "css" : "js"] = value;
+			this.draft.layout_config.page_styles[route] = entry;
 		} else {
 			this.draft[field] = value;
 		}
@@ -614,6 +966,212 @@ origen_desk_kit.editor = {
  * this degrades silently and the guaranteed entry point remains the
  * "Open Customize Editor" button on the Origen Desk Kit Settings form.
  */
+/*
+ * Shared drag behavior for the Customize panel and floating toggle — both are
+ * position:fixed, viewport-anchored elements. Reuses the caller's existing
+ * click handling rather than introducing a second toggle mechanism: a real
+ * drag sets el._odk_dragged briefly so the click handler the caller already
+ * has can no-op for the click that naturally follows pointerup, without this
+ * helper needing to know what "click" means for either element.
+ *
+ * el: the element being repositioned. handle: the element that starts the
+ * drag (may be === el). storage_key: namespaced localStorage key for
+ * persistence. Never touches `right`/`bottom` after a drag — once dragged, an
+ * element is positioned purely via left/top so there's no conflicting anchor.
+ */
+origen_desk_kit.make_draggable = function (el, handle, storage_key) {
+	const load_position = () => {
+		try {
+			const raw = localStorage.getItem(storage_key);
+			if (!raw) return null;
+			const pos = JSON.parse(raw);
+			if (typeof pos.left !== "number" || typeof pos.top !== "number") return null;
+			return pos;
+		} catch (e) {
+			return null;
+		}
+	};
+	const save_position = (pos) => {
+		try {
+			localStorage.setItem(storage_key, JSON.stringify(pos));
+		} catch (e) {
+			/* storage unavailable or full — position just won't persist */
+		}
+	};
+	const clamp = (left, top) => {
+		const rect = el.getBoundingClientRect();
+		const max_left = Math.max(0, window.innerWidth - rect.width);
+		const max_top = Math.max(0, window.innerHeight - rect.height);
+		return { left: Math.min(Math.max(left, 0), max_left), top: Math.min(Math.max(top, 0), max_top) };
+	};
+	const apply_position = (pos) => {
+		el.style.right = "auto";
+		el.style.bottom = "auto";
+		el.style.left = `${pos.left}px`;
+		el.style.top = `${pos.top}px`;
+	};
+
+	const saved = load_position();
+	if (saved) apply_position(clamp(saved.left, saved.top));
+	// No saved position: leave the element's default CSS-anchored position
+	// (right/bottom or top/right, whatever the caller's stylesheet sets) alone.
+
+	window.addEventListener("resize", () => {
+		const rect = el.getBoundingClientRect();
+		if (!rect.width || !rect.height) return; // not currently visible/mounted
+		const clamped = clamp(rect.left, rect.top);
+		if (clamped.left !== rect.left || clamped.top !== rect.top) apply_position(clamped);
+	});
+
+	let start_x, start_y, start_left, start_top, dragging;
+	handle.addEventListener("pointerdown", (e) => {
+		dragging = false;
+		start_x = e.clientX;
+		start_y = e.clientY;
+		const rect = el.getBoundingClientRect();
+		start_left = rect.left;
+		start_top = rect.top;
+		handle.setPointerCapture(e.pointerId);
+	});
+	handle.addEventListener("pointermove", (e) => {
+		if (start_x === undefined) return;
+		const dx = e.clientX - start_x;
+		const dy = e.clientY - start_y;
+		if (!dragging && Math.hypot(dx, dy) > 6) {
+			dragging = true;
+			el.style.userSelect = "none";
+		}
+		if (dragging) {
+			e.preventDefault();
+			apply_position(clamp(start_left + dx, start_top + dy));
+		}
+	});
+	const end_drag = () => {
+		if (start_x === undefined) return;
+		if (dragging) {
+			const rect = el.getBoundingClientRect();
+			save_position({ left: rect.left, top: rect.top });
+			el.style.userSelect = "";
+			el._odk_dragged = true;
+			setTimeout(() => {
+				el._odk_dragged = false;
+			}, 0);
+		}
+		start_x = undefined;
+		dragging = false;
+	};
+	handle.addEventListener("pointerup", end_drag);
+	handle.addEventListener("pointercancel", end_drag);
+};
+
+/** Whether make_draggable has ever persisted a position under this key — used
+ * to decide whether a configured default corner/offset should still apply. */
+origen_desk_kit.has_saved_position = function (storage_key) {
+	try {
+		return !!localStorage.getItem(storage_key);
+	} catch (e) {
+		return false;
+	}
+};
+
+/** Places `el` at toolbar_config's configured default corner + offset. Only
+ * ever called when no drag has been persisted yet (see has_saved_position) —
+ * once dragged, make_draggable's own left/top positioning takes over for good. */
+origen_desk_kit.apply_default_corner = function (el, config) {
+	const x = config.default_offset_x != null ? config.default_offset_x : 18;
+	const y = config.default_offset_y != null ? config.default_offset_y : 18;
+	el.style.left = "auto";
+	el.style.right = "auto";
+	el.style.top = "auto";
+	el.style.bottom = "auto";
+	switch (config.default_corner) {
+		case "Bottom Left":
+			el.style.left = `${x}px`;
+			el.style.bottom = `${y}px`;
+			break;
+		case "Top Right":
+			el.style.right = `${x}px`;
+			el.style.top = `${y}px`;
+			break;
+		case "Top Left":
+			el.style.left = `${x}px`;
+			el.style.top = `${y}px`;
+			break;
+		case "Bottom Right":
+		default:
+			el.style.right = `${x}px`;
+			el.style.bottom = `${y}px`;
+			break;
+	}
+};
+
+/*
+ * Resize behavior, parallel to make_draggable above: pointer-events based,
+ * clamped to opts.{min,max}{Width,Height}, persisted to storage_key (when
+ * truthy — callers pass a falsy key when remember_position is off) as
+ * {width, height}. Bounds may have changed since a stored size was saved, so
+ * a restored size is re-clamped against the CURRENT opts before applying.
+ */
+origen_desk_kit.make_resizable = function (el, handle, storage_key, opts) {
+	opts = opts || {};
+	const clamp_w = (w) => Math.min(Math.max(w, opts.minWidth || 0), opts.maxWidth || Infinity);
+	const clamp_h = (h) => Math.min(Math.max(h, opts.minHeight || 0), opts.maxHeight || Infinity);
+
+	const load_size = () => {
+		if (!storage_key) return null;
+		try {
+			const raw = localStorage.getItem(storage_key);
+			if (!raw) return null;
+			const size = JSON.parse(raw);
+			if (typeof size.width !== "number" || typeof size.height !== "number") return null;
+			return size;
+		} catch (e) {
+			return null;
+		}
+	};
+	const save_size = (size) => {
+		if (!storage_key) return;
+		try {
+			localStorage.setItem(storage_key, JSON.stringify(size));
+		} catch (e) {
+			/* storage unavailable or full — size just won't persist */
+		}
+	};
+
+	const saved = load_size();
+	if (saved) {
+		el.style.width = `${clamp_w(saved.width)}px`;
+		el.style.height = `${clamp_h(saved.height)}px`;
+	}
+
+	let start_x, start_y, start_width, start_height;
+	handle.addEventListener("pointerdown", (e) => {
+		e.preventDefault();
+		const rect = el.getBoundingClientRect();
+		start_x = e.clientX;
+		start_y = e.clientY;
+		start_width = rect.width;
+		start_height = rect.height;
+		handle.setPointerCapture(e.pointerId);
+	});
+	handle.addEventListener("pointermove", (e) => {
+		if (start_x === undefined) return;
+		e.preventDefault();
+		const width = clamp_w(start_width + (e.clientX - start_x));
+		const height = clamp_h(start_height + (e.clientY - start_y));
+		el.style.width = `${width}px`;
+		el.style.height = `${height}px`;
+	});
+	const end_resize = () => {
+		if (start_x === undefined) return;
+		const rect = el.getBoundingClientRect();
+		save_size({ width: rect.width, height: rect.height });
+		start_x = undefined;
+	};
+	handle.addEventListener("pointerup", end_resize);
+	handle.addEventListener("pointercancel", end_resize);
+};
+
 /*
  * The toggle is an ODK-owned floating button appended to <body>, NOT something
  * injected into Frappe's navbar.
@@ -646,6 +1204,7 @@ origen_desk_kit.mount_toggle = function () {
 	</svg>`;
 	btn.addEventListener("click", (e) => {
 		e.preventDefault();
+		if (btn._odk_dragged) return; // a real drag just ended — not a click
 		if (origen_desk_kit.editor.is_open) {
 			origen_desk_kit.editor.cancel();
 		} else {
@@ -653,7 +1212,36 @@ origen_desk_kit.mount_toggle = function () {
 		}
 	});
 	document.body.appendChild(btn);
+	origen_desk_kit.apply_fab_chrome();
 	return true;
+};
+
+/** Re-skins the FAB from the resolved toolbar config — called on mount and
+ * again on every Frappe theme flip (see watch_theme_changes), independent of
+ * whether the panel itself is open. */
+origen_desk_kit.apply_fab_chrome = function () {
+	const btn = document.getElementById("odk-customize-toggle");
+	if (!btn) return;
+	const c = origen_desk_kit.resolve_toolbar_config();
+	const set = (name, value) => {
+		if (value !== undefined && value !== null && value !== "") btn.style.setProperty(name, value);
+		else btn.style.removeProperty(name);
+	};
+	set("--odk-fab-bg", c.fab_background);
+	set("--odk-fab-icon", c.fab_icon_color);
+	set("--odk-fab-size", c.fab_size != null ? `${c.fab_size}px` : null);
+	set("--odk-fab-radius", c.fab_radius != null ? `${c.fab_radius}%` : null);
+
+	// Default corner applies whenever nothing has been dragged yet — independent
+	// of whether dragging is currently enabled, so disabling Draggable after a
+	// custom default_corner was configured doesn't silently revert to the
+	// stylesheet's own bottom-right default.
+	if (!origen_desk_kit.has_saved_position("odk:customize-toggle-position")) {
+		origen_desk_kit.apply_default_corner(btn, c);
+	}
+	if (c.draggable) {
+		origen_desk_kit.make_draggable(btn, btn, "odk:customize-toggle-position");
+	}
 };
 /*
  * Explicit initialization — deliberately NOT a $(document).ready() at import time.
@@ -673,8 +1261,16 @@ origen_desk_kit.init_editor = function () {
 	// heavier pages (e.g. a list view loaded directly) where the navbar mounts
 	// later — the panel attaches to <body> and resolves slots defensively, so it
 	// has no reason to wait for the navbar.
-	if (!origen_desk_kit.editor.is_open) {
-		origen_desk_kit.editor.restore_session();
+	const restored = origen_desk_kit.editor.is_open || origen_desk_kit.editor.restore_session();
+
+	// start_open (toolbar chrome) only opens automatically when nothing was
+	// already restored from a mid-edit session — a genuine in-progress draft
+	// always wins over the configured "open on load" default.
+	if (!restored) {
+		const toolbar_config = origen_desk_kit.resolve_toolbar_config();
+		if (toolbar_config.start_open && frappe.boot.odk.enabled && frappe.boot.odk.theme) {
+			origen_desk_kit.editor.open();
+		}
 	}
 
 	// The navbar renders asynchronously after boot — retry briefly, then give up
@@ -686,10 +1282,53 @@ origen_desk_kit.init_editor = function () {
 			if (origen_desk_kit.mount_toggle() || attempts > 20) clearInterval(interval);
 		}, 300);
 	}
+	origen_desk_kit.apply_toolbar_custom_css();
 
 	// Slot-dependent parts of the restored preview (navbar icon order/visibility)
 	// need the navbar to exist; re-apply once shortly after, cheaply and idempotently.
 	if (origen_desk_kit.editor.is_open) {
 		setTimeout(() => origen_desk_kit.editor.is_open && origen_desk_kit.editor.apply_preview(), 1500);
 	}
+};
+
+/*
+ * Live preview of unsaved Origen Theme Toolbar chrome. Reuses the real
+ * render_panel() (never a second renderer): builds an overrides object from
+ * the doctype form's current, possibly-unsaved field values, forces
+ * resolve_toolbar_config() to the requested variant regardless of Frappe's
+ * actual current theme, and re-renders. Exiting preview (Cancel, still the
+ * same button) clears the override and re-renders from the real
+ * frappe.boot.odk.toolbar — nothing here ever calls save().
+ *
+ * Because this calls the real render_panel(), any unsaved custom_js_global/
+ * custom_js_page in the draft doc genuinely executes — see the field
+ * description and origen_theme_toolbar.js's Preview buttons' intent: a
+ * preview that silently skipped the admin's own script would not be a true
+ * preview of what users will see.
+ */
+origen_desk_kit.render_toolbar_preview = function (draft_doc, forced_variant) {
+	const odk = frappe.boot.odk;
+	if (!odk || !odk.can_customize) {
+		frappe.msgprint(__("You don't have permission to customize Desk."));
+		return;
+	}
+	if (!odk.enabled || !odk.theme) {
+		frappe.msgprint(
+			__("Origen Desk Kit is disabled, or no theme is active. Set an active theme in Origen Desk Kit Settings first.")
+		);
+		return;
+	}
+	const overrides = Object.assign({}, draft_doc, {
+		sections: (draft_doc.sections || []).map((r) => ({ section_key: r.section_key, label: r.label, visible: !!r.visible })),
+		__forced_variant: forced_variant,
+	});
+	const editor = origen_desk_kit.editor;
+	if (!editor.is_open) {
+		editor.theme_name = odk.theme.name;
+		editor.draft = JSON.parse(JSON.stringify(odk.theme));
+		editor.is_open = true;
+	}
+	editor._preview_overrides = overrides;
+	editor.render_panel();
+	editor.apply_preview();
 };

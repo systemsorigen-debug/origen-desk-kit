@@ -24,18 +24,65 @@
 	display: none !important;
 }
 
-/* Sidebar */
+/* Sidebar — .desk-sidebar/.body-sidebar only. .layout-side-section is
+   deliberately NOT targeted here: Frappe reuses that class for the left
+   list/report filter panel AND the right-hand Form sidebar (distinguished
+   only by a dynamically-added .right class, never a separate base class), so
+   styling it here would bleed the workspace sidebar's background onto the
+   unrelated Form right sidebar and fight Frappe's own responsive rules for it. */
 html.odk-theme .desk-sidebar,
-html.odk-theme .layout-side-section,
 html.odk-theme .body-sidebar {
 	background: var(--odk-sidebar-bg, var(--fg-color, inherit));
+}
+
+/* Width is scoped to Frappe's own .expanded state (the class its sidebar.js
+   toggles on .body-sidebar) rather than forced unconditionally, so ODK's
+   configured width only applies when Frappe considers the sidebar expanded
+   and never fights Frappe's own collapse toggle. */
+html.odk-theme .body-sidebar.expanded {
 	width: var(--odk-sidebar-width, 240px);
 }
 
 html.odk-sidebar-hidden .desk-sidebar,
-html.odk-sidebar-hidden .layout-side-section,
 html.odk-sidebar-hidden .body-sidebar {
 	display: none !important;
+}
+
+/* Text-on-surface for navbar/sidebar — deliberately scoped to these specific
+   containers, not applied to --text-color or --ink-gray-6 globally. Navbar
+   text resolves through --text-color in Frappe core (global.scss's bare
+   `a { color }` rule) and sidebar-link text through --ink-gray-6
+   (sidebar.scss) — two different variables, neither safe to repoint globally
+   without affecting unrelated text elsewhere. Both are no-ops (inherit) until
+   the admin sets Navbar/Sidebar Text Color, so there's no behavior change for
+   themes that don't use them. */
+html.odk-theme .navbar a,
+html.odk-theme .navbar .nav-link {
+	color: var(--odk-navbar-text, inherit);
+}
+
+html.odk-theme .body-sidebar .standard-sidebar-item .item-anchor {
+	color: var(--odk-sidebar-text, inherit);
+}
+
+/* .page-head is Frappe's PER-PAGE header bar (List/Form/Report — page.scss),
+   a completely different element from the single global .navbar singleton
+   above (navbar.scss). It uses --bg-color for its background by Frappe's own
+   design, not --navbar-bg, so Navbar theming otherwise never reaches it. Reuse
+   the same navbar color pair here so "change navbar style" affects every
+   page's header bar, not just the very top strip. */
+html.odk-theme .page-head {
+	background: var(--navbar-bg, var(--bg-color));
+}
+
+/* Only breadcrumb/title text is `<a>` inside .page-head — every action control
+   (sidebar-toggle, more-button, icon group, menu/actions dropdowns, +Add) is a
+   genuine <button>, confirmed against page.html, so this can't recolor a
+   button label. The !important matches breadcrumb.scss's own !important on
+   the active (last) breadcrumb item — a plain-specificity override loses to
+   that without it. */
+html.odk-theme .page-head .navbar-breadcrumbs a {
+	color: var(--odk-navbar-text, inherit) !important;
 }
 
 /* Logo — selectors verified against a live Frappe 16.18.2 Desk session:
@@ -78,22 +125,24 @@ html.odk-theme .page-content a:not(.btn):not(.dropdown-item) {
 	position: fixed;
 	right: 18px;
 	bottom: 18px;
-	width: 40px;
-	height: 40px;
-	border-radius: 50%;
+	width: var(--odk-fab-size, 40px);
+	height: var(--odk-fab-size, 40px);
+	border-radius: var(--odk-fab-radius, 50%);
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	cursor: pointer;
-	background: #171717;
-	color: #ffffff;
+	background: var(--odk-fab-bg, #171717);
+	color: var(--odk-fab-icon, #ffffff);
 	border: none;
 	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
 	z-index: 940;
+	touch-action: none;
+	user-select: none;
 }
 
 .odk-customize-toggle:hover {
-	background: #383838;
+	filter: brightness(1.2);
 }
 
 /* While the panel is open it owns the right edge and carries its own
@@ -199,19 +248,43 @@ html.odk-picking * {
    matter what colors are being edited (an early version inherited the theme and
    rendered dark-on-dark while a dark navbar colour was selected). */
 .odk-panel {
-	position: fixed;
+	position: absolute;
 	top: var(--page-head-height, 48px);
 	right: 0;
-	bottom: 0;
-	width: 320px;
-	background: #ffffff;
-	color: #171717;
-	border-left: 1px solid #e2e2e2;
-	box-shadow: -2px 0 12px rgba(0, 0, 0, 0.08);
-	z-index: 950;
-	overflow-y: auto;
-	padding: 16px;
+	width: var(--odk-panel-width, 320px);
+	transform: translateY(25px);
+	/* Height is explicit, not implied by top+bottom:0 — a dragged panel gets its
+	   `top`/`left` set directly (see make_draggable in origen_desk_kit_editor.js,
+	   which clears `bottom`/`right` but never touches height), so relying on
+	   `bottom: 0` for height meant a dragged panel collapsed to fit its
+	   (possibly short, collapsed-sections) content instead of staying full
+	   height. An explicit height fixes that regardless of docked/dragged state. */
+	height: var(--odk-panel-height, calc(100vh - var(--page-head-height, 48px) - 12px));
+	max-height: calc(100vh - 24px);
+	max-width: calc(100vw - 16px);
+	background: var(--odk-panel-bg, #ffffff);
+	color: var(--odk-panel-text, #171717);
+	border-left: 1px solid var(--odk-panel-border, #e2e2e2);
+	border-radius: var(--odk-panel-radius, 0) 0 0 var(--odk-panel-radius, 0);
+	box-shadow: var(--odk-panel-shadow, -2px 0 12px rgba(0, 0, 0, 0.08));
+	z-index: 10000;
 	font-size: 13px;
+	/* Deliberately its own variable, NOT --odk-font-family (the content
+	   theme's, set on <html> by apply_theme()) — a shared name meant the
+	   toolbar's own "Default" silently inherited the content theme's font
+	   instead of this real, independent fallback stack. */
+	font-family: var(--odk-toolbar-font-family, -apple-system, BlinkMacSystemFont, "Inter", sans-serif);
+	/* Header/body/footer as a column: header and footer stay put, only the
+	   middle section scrolls — Save/Cancel/Reset must never scroll out of reach. */
+	display: flex;
+	flex-direction: column;
+	/* fixed (above) already establishes the positioning context .odk-resize-handle needs */
+}
+
+.odk-panel-drag-handle {
+	cursor: move;
+	touch-action: none;
+	user-select: none;
 }
 
 .odk-panel,
@@ -220,15 +293,55 @@ html.odk-picking * {
 .odk-panel div,
 .odk-panel span,
 .odk-panel a {
-	color: #171717;
+	color: var(--odk-panel-text, #171717);
 }
 
-.odk-panel h4 {
-	margin: 0 0 12px 0;
+.odk-panel-header {
+	flex-shrink: 0;
+	min-height: var(--odk-header-height, 48px);
+	box-sizing: border-box;
+	padding: 14px 16px 10px;
+	background: var(--odk-panel-header, transparent);
+	border-bottom: 1px solid var(--odk-panel-border, #ededed);
 }
 
-.odk-panel .odk-panel-section {
-	margin-bottom: 20px;
+.odk-panel-header h4 {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 700;
+}
+
+.odk-panel-subtitle {
+	font-size: 11px;
+	color: #7c7c7c;
+	margin-top: 2px;
+}
+
+.odk-panel-body {
+	flex: 1 1 auto;
+	overflow-y: auto;
+	padding: 10px 16px;
+	min-height: 0; /* let flexbox actually shrink/scroll instead of overflowing the column */
+}
+
+.odk-panel-subsection-label {
+	font-size: 10.5px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.02em;
+	color: #8a8a8a;
+	margin: 8px 0 4px;
+}
+
+.odk-panel-hint {
+	font-size: 10.5px;
+	color: #9a9a9a;
+	line-height: 1.4;
+	margin: 2px 0 10px;
+}
+
+.odk-panel-hint.odk-panel-warning {
+	color: var(--alert-text-warning, #92660a);
 }
 
 .odk-panel .odk-panel-row {
@@ -237,6 +350,47 @@ html.odk-picking * {
 	justify-content: space-between;
 	margin-bottom: 8px;
 	gap: 8px;
+}
+
+.odk-panel-code-row {
+	margin-bottom: 10px;
+}
+
+.odk-panel-code-row label {
+	display: block;
+	font-size: 11px;
+	margin-bottom: 3px;
+}
+
+/* Consistent control sizing — previously unstyled/browser-default, which is
+   part of why the panel read as a raw settings form. */
+.odk-panel .odk-input {
+	box-sizing: border-box;
+	font-size: 12px;
+}
+
+.odk-panel select.odk-input,
+.odk-panel input[type="number"].odk-input {
+	height: 28px;
+	max-width: 140px;
+}
+
+.odk-panel input[type="color"].odk-input {
+	width: 44px;
+	height: 24px;
+	padding: 0;
+	border: 1px solid #e2e2e2;
+	border-radius: 4px;
+	cursor: pointer;
+}
+
+.odk-code-input {
+	width: 100%;
+	font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+	font-size: 11px;
+	height: 41rem;
+	margin: 2px 0px;
+	border: 1px solid #dcdfdb;
 }
 
 .odk-panel .odk-sortable-list {
@@ -267,12 +421,120 @@ html.odk-picking * {
 }
 
 .odk-panel-actions {
-	position: sticky;
-	bottom: 0;
-	background: #ffffff;
-	padding-top: 12px;
-	padding-bottom: 4px;
+	flex-shrink: 0;
+	background: var(--odk-panel-bg, #ffffff);
+	padding: 10px 16px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	border-top: 1px solid var(--odk-panel-border, #ededed);
+}
+
+.odk-panel-actions-right {
 	display: flex;
 	gap: 8px;
-	border-top: 1px solid #ededed;
+}
+
+/* Tab strip — replaces the old <details> accordions. Horizontally scrollable
+   rather than wrapping, so a narrow/resized panel or many tabs never breaks
+   the layout (kept off the panel's flex column via flex:none, same technique
+   already used to keep .odk-panel-actions pinned below). */
+.odk-panel-tabs {
+	flex: none;
+	display: flex;
+	overflow-x: auto;
+	overflow-y: hidden;
+	border-bottom: 1px solid var(--odk-panel-border, #ededed);
+	background: var(--odk-panel-header, transparent);
+}
+
+.odk-panel-tab {
+	flex: none;
+	appearance: none;
+	background: transparent;
+	border: none;
+	border-bottom: 2px solid transparent;
+	height: var(--odk-tab-height, 36px);
+	padding: 0 12px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	color: inherit;
+	opacity: 0.6;
+	cursor: pointer;
+	white-space: nowrap;
+	border-radius: var(--odk-tab-radius, 6px) var(--odk-tab-radius, 6px) 0 0;
+}
+
+.odk-panel-tab:hover {
+	opacity: 0.85;
+}
+
+.odk-panel-tab.is-active {
+	opacity: 1;
+	border-bottom-color: var(--odk-accent-color, currentColor);
+}
+
+/* Advanced tab's nested CSS/JS x Global/Page-specific sub-tabs — same visual
+   language as the outer tabs, one size down, stacked in two rows. */
+.odk-subtabs {
+	display: flex;
+	gap: 4px;
+	margin-bottom: 8px;
+}
+
+.odk-subtabs button {
+	flex: 1;
+}
+
+.odk-subtab {
+	appearance: none;
+	background: transparent;
+	border: 1px solid var(--odk-panel-border, #e2e2e2);
+	border-radius: var(--odk-tab-radius, 6px);
+	padding: 3px 10px;
+	font-size: 10.5px;
+	font-weight: 600;
+	color: inherit;
+	opacity: 0.65;
+	cursor: pointer;
+}
+
+.odk-subtab.is-active {
+	opacity: 1;
+	background: #173247;
+	color: #ffffff;
+	border-color: transparent;
+}
+
+/* Resize handle — bottom-left corner, since the panel is right-docked by
+   default (docked panels grow leftward/upward, matching drag anchoring in
+   make_resizable, which only ever adjusts width/height, never left/top). */
+.odk-resize-handle {
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	width: 14px;
+	height: 14px;
+	cursor: nwse-resize;
+	touch-action: none;
+}
+
+.odk-resize-handle::before {
+	content: "";
+	position: absolute;
+	left: 3px;
+	bottom: 3px;
+	width: 8px;
+	height: 8px;
+	border-left: 2px solid var(--odk-panel-border, #c9c9c9);
+	border-bottom: 2px solid var(--odk-panel-border, #c9c9c9);
+	opacity: 0.7;
+}
+
+[data-theme=dark] .odk-rule,
+[data-theme=dark] .odk-panel .odk-sortable-list li {
+	background: #1e1e1e !important;
 }

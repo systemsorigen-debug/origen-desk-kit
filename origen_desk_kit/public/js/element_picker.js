@@ -66,10 +66,32 @@ origen_desk_kit.normalize_picked_element = function (el) {
 	return node || el;
 };
 
+/*
+ * Stable Frappe-provided attributes survive DOM re-renders (list re-sort, row
+ * count changes, class-list churn between sessions) better than generated
+ * classes or nth-of-type position — preferred ahead of the classes fallback
+ * below, not a separate mechanism.
+ */
+function stable_attribute_selector(el) {
+	const tag = tag_of(el);
+	const fieldname = el.getAttribute("data-fieldname");
+	if (fieldname) return `${tag}[data-fieldname="${CSS.escape(fieldname)}"]`;
+	const name = el.getAttribute("data-name");
+	const doctype = el.getAttribute("data-doctype");
+	if (name && doctype) return `${tag}[data-doctype="${CSS.escape(doctype)}"][data-name="${CSS.escape(name)}"]`;
+	const role = el.getAttribute("role");
+	if (role) return `${tag}[role="${CSS.escape(role)}"]`;
+	const aria_label = el.getAttribute("aria-label");
+	if (aria_label) return `${tag}[aria-label="${CSS.escape(aria_label)}"]`;
+	return null;
+}
+
 function selector_for_node(el, { with_id = true } = {}) {
 	if (with_id && el.id && !is_generated_id(el.id)) {
 		return `#${CSS.escape(el.id)}`;
 	}
+	const stable = stable_attribute_selector(el);
+	if (stable) return stable;
 	const classes = meaningful_classes(el).slice(0, 3).map((c) => `.${CSS.escape(c)}`).join("");
 	if (classes) return `${tag_of(el)}${classes}`;
 	const parent = el.parentElement;
@@ -82,6 +104,30 @@ function selector_for_node(el, { with_id = true } = {}) {
 	return tag_of(el);
 }
 
+/** True self-match check, not just a uniqueness proxy. */
+function matches_element(selector, el) {
+	try {
+		return Array.from(document.querySelectorAll(selector)).includes(el);
+	} catch (e) {
+		return false;
+	}
+}
+
+/*
+ * Absolute last resort, reached only if every step in the escalation ladder
+ * below fails to confirm a self-match (should be rare — selectors are built
+ * directly from the element's own attributes). Guaranteed correct: stamps a
+ * short id-like marker on the picked element itself and selects by it.
+ */
+function stamp_pick_id_selector(el) {
+	let id = el.getAttribute("data-odk-pick-id");
+	if (!id) {
+		id = `p${Math.random().toString(36).slice(2, 10)}`;
+		el.setAttribute("data-odk-pick-id", id);
+	}
+	return `[data-odk-pick-id="${id}"]`;
+}
+
 /**
  * "This element" — the narrowest selector that uniquely identifies this node.
  * Adds ancestor context only until the selector is unique, capped in depth so a
@@ -89,7 +135,7 @@ function selector_for_node(el, { with_id = true } = {}) {
  */
 origen_desk_kit.generate_narrow_selector = function (el) {
 	let selector = selector_for_node(el);
-	if (document.querySelectorAll(selector).length === 1) return selector;
+	if (document.querySelectorAll(selector).length === 1 && matches_element(selector, el)) return selector;
 
 	let node = el.parentElement;
 	let depth = 0;
@@ -97,12 +143,15 @@ origen_desk_kit.generate_narrow_selector = function (el) {
 		const prefix = selector_for_node(node);
 		if (prefix && prefix !== "div") {
 			selector = `${prefix} ${selector}`;
-			if (document.querySelectorAll(selector).length === 1) return selector;
+			if (document.querySelectorAll(selector).length === 1 && matches_element(selector, el)) return selector;
 		}
 		node = node.parentElement;
 		depth += 1;
 	}
-	return selector;
+	// Escalation ladder exhausted without a confirmed self-match — uniqueness
+	// alone was trusted as a correctness proxy before; now it's actually verified,
+	// with a guaranteed-correct fallback rather than returning an unconfirmed guess.
+	return matches_element(selector, el) ? selector : stamp_pick_id_selector(el);
 };
 
 /**
@@ -112,7 +161,10 @@ origen_desk_kit.generate_narrow_selector = function (el) {
  */
 origen_desk_kit.generate_group_selector = function (el) {
 	const classes = meaningful_classes(el);
-	if (!classes.length) return tag_of(el);
+	if (!classes.length) {
+		const tag_selector = tag_of(el);
+		return matches_element(tag_selector, el) ? tag_selector : stamp_pick_id_selector(el);
+	}
 	let best = classes[0];
 	let best_count = Infinity;
 	for (const cls of classes) {
@@ -126,7 +178,8 @@ origen_desk_kit.generate_group_selector = function (el) {
 			/* skip unusable class */
 		}
 	}
-	return `.${CSS.escape(best)}`;
+	const selector = `.${CSS.escape(best)}`;
+	return matches_element(selector, el) ? selector : stamp_pick_id_selector(el);
 };
 
 /** iframe / shadow-DOM contents can't be reached or styled — say so plainly. */

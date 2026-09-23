@@ -15,7 +15,7 @@ import json
 import frappe
 from frappe import _
 
-ODK_DOCTYPES = ("Origen Desk Theme", "Origen Desk Kit Settings")
+ODK_DOCTYPES = ("Origen Desk Theme", "Origen Desk Kit Settings", "Origen Theme Toolbar")
 PTYPES = ("read", "write", "create", "delete")
 SETTINGS = "Origen Desk Kit Settings"
 

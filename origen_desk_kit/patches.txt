@@ -4,3 +4,5 @@
 
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
+origen_desk_kit.patches.resync_permissions_for_toolbar
+origen_desk_kit.patches.migrate_toolbar_advanced_fields_to_light

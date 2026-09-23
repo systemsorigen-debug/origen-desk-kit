@@ -1,0 +1,479 @@
+{
+ "actions": [],
+ "creation": "2026-09-19 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_break_behavior",
+  "draggable",
+  "resizable",
+  "remember_position",
+  "column_break_behavior",
+  "start_open",
+  "default_corner",
+  "default_offset_x",
+  "default_offset_y",
+  "section_break_size",
+  "panel_width",
+  "panel_height",
+  "column_break_size",
+  "panel_min_width",
+  "panel_max_width",
+  "panel_min_height",
+  "panel_max_height",
+  "section_break_layout",
+  "sections",
+  "default_tab",
+  "tab_light",
+  "section_break_appearance_light",
+  "fab_background_light",
+  "fab_icon_color_light",
+  "panel_background_light",
+  "panel_text_color_light",
+  "column_break_appearance_light",
+  "panel_header_background_light",
+  "panel_border_color_light",
+  "panel_shadow_light",
+  "tab_dark",
+  "section_break_appearance_dark",
+  "fab_background_dark",
+  "fab_icon_color_dark",
+  "panel_background_dark",
+  "panel_text_color_dark",
+  "column_break_appearance_dark",
+  "panel_header_background_dark",
+  "panel_border_color_dark",
+  "panel_shadow_dark",
+  "tab_shape",
+  "fab_size",
+  "fab_radius",
+  "panel_radius",
+  "tab_height",
+  "tab_radius",
+  "header_height",
+  "font_family",
+  "tab_advanced",
+  "section_break_advanced_html",
+  "custom_html",
+  "section_break_advanced_light",
+  "page_route_light",
+  "custom_css_global_light",
+  "custom_css_page_light",
+  "custom_js_global_light",
+  "custom_js_page_light",
+  "section_break_advanced_dark",
+  "page_route_dark",
+  "custom_css_global_dark",
+  "custom_css_page_dark",
+  "custom_js_global_dark",
+  "custom_js_page_dark"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_behavior",
+   "fieldtype": "Section Break",
+   "label": "Behavior"
+  },
+  {
+   "fieldname": "draggable",
+   "fieldtype": "Check",
+   "label": "Draggable",
+   "default": "1",
+   "description": "Admins/allowed roles can drag the floating toolbar button and panel to a new position."
+  },
+  {
+   "fieldname": "resizable",
+   "fieldtype": "Check",
+   "label": "Resizable",
+   "default": "0",
+   "description": "Shows a resize handle on the panel so its width/height can be adjusted, within the Min/Max bounds below."
+  },
+  {
+   "fieldname": "remember_position",
+   "fieldtype": "Check",
+   "label": "Remember Position & Size",
+   "default": "1",
+   "description": "Persists a dragged position and/or resized size in the browser's local storage, per browser."
+  },
+  {
+   "fieldname": "column_break_behavior",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "start_open",
+   "fieldtype": "Check",
+   "label": "Start Open",
+   "default": "0",
+   "description": "Opens the Customize Desk panel automatically on page load for users who can customize Desk."
+  },
+  {
+   "fieldname": "default_corner",
+   "fieldtype": "Select",
+   "label": "Default Corner",
+   "options": "Bottom Right\nBottom Left\nTop Right\nTop Left",
+   "default": "Bottom Right",
+   "description": "Initial docked corner before the toolbar has ever been dragged."
+  },
+  {
+   "fieldname": "default_offset_x",
+   "fieldtype": "Int",
+   "label": "Default Offset X (px)",
+   "default": "18"
+  },
+  {
+   "fieldname": "default_offset_y",
+   "fieldtype": "Int",
+   "label": "Default Offset Y (px)",
+   "default": "18"
+  },
+  {
+   "fieldname": "section_break_size",
+   "fieldtype": "Section Break",
+   "label": "Size"
+  },
+  {
+   "fieldname": "panel_width",
+   "fieldtype": "Int",
+   "label": "Panel Width (px)",
+   "default": "320"
+  },
+  {
+   "fieldname": "panel_height",
+   "fieldtype": "Int",
+   "label": "Panel Height (px)",
+   "default": "0",
+   "description": "0 = automatic (fills the viewport below the page header, today's default behavior)."
+  },
+  {
+   "fieldname": "column_break_size",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "panel_min_width",
+   "fieldtype": "Int",
+   "label": "Min Width (px)",
+   "default": "260",
+   "depends_on": "eval:doc.resizable"
+  },
+  {
+   "fieldname": "panel_max_width",
+   "fieldtype": "Int",
+   "label": "Max Width (px)",
+   "default": "560",
+   "depends_on": "eval:doc.resizable"
+  },
+  {
+   "fieldname": "panel_min_height",
+   "fieldtype": "Int",
+   "label": "Min Height (px)",
+   "default": "320",
+   "depends_on": "eval:doc.resizable"
+  },
+  {
+   "fieldname": "panel_max_height",
+   "fieldtype": "Int",
+   "label": "Max Height (px)",
+   "default": "0",
+   "depends_on": "eval:doc.resizable",
+   "description": "0 = bounded by the viewport instead of a fixed pixel value."
+  },
+  {
+   "fieldname": "section_break_layout",
+   "fieldtype": "Section Break",
+   "label": "Sections & Layout"
+  },
+  {
+   "fieldname": "sections",
+   "fieldtype": "Table",
+   "label": "Sections",
+   "options": "Origen Theme Toolbar Section",
+   "description": "Which sections appear as tabs in the Customize Desk panel, in what order (drag rows to reorder), and whether each is visible."
+  },
+  {
+   "fieldname": "default_tab",
+   "fieldtype": "Select",
+   "label": "Default Tab",
+   "options": "colors\ntypography\nnavbar\nsidebar\nlogo\nelement_styles\nadvanced",
+   "default": "colors",
+   "description": "Tab selected when the panel opens. Falls back to the first visible tab if this one is hidden."
+  },
+  {
+   "fieldname": "tab_light",
+   "fieldtype": "Tab Break",
+   "label": "Light Mode"
+  },
+  {
+   "fieldname": "section_break_appearance_light",
+   "fieldtype": "Section Break",
+   "label": "Toolbar Appearance (Light)",
+   "description": "Applied only while Frappe's own theme is Light."
+  },
+  {
+   "fieldname": "fab_background_light",
+   "fieldtype": "Color",
+   "label": "FAB Background",
+   "default": "#171717"
+  },
+  {
+   "fieldname": "fab_icon_color_light",
+   "fieldtype": "Color",
+   "label": "FAB Icon Color",
+   "default": "#ffffff"
+  },
+  {
+   "fieldname": "panel_background_light",
+   "fieldtype": "Color",
+   "label": "Panel Background",
+   "default": "#ffffff"
+  },
+  {
+   "fieldname": "panel_text_color_light",
+   "fieldtype": "Color",
+   "label": "Panel Text Color",
+   "default": "#171717"
+  },
+  {
+   "fieldname": "column_break_appearance_light",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "panel_header_background_light",
+   "fieldtype": "Color",
+   "label": "Panel Header Background",
+   "description": "Blank = same as Panel Background."
+  },
+  {
+   "fieldname": "panel_border_color_light",
+   "fieldtype": "Color",
+   "label": "Panel Border Color",
+   "default": "#e2e2e2"
+  },
+  {
+   "fieldname": "panel_shadow_light",
+   "fieldtype": "Select",
+   "label": "Panel Shadow",
+   "options": "None\nSmall\nMedium\nLarge",
+   "default": "Medium"
+  },
+  {
+   "fieldname": "tab_dark",
+   "fieldtype": "Tab Break",
+   "label": "Dark Mode"
+  },
+  {
+   "fieldname": "section_break_appearance_dark",
+   "fieldtype": "Section Break",
+   "label": "Toolbar Appearance (Dark)",
+   "description": "Applied only while Frappe's own theme is Dark."
+  },
+  {
+   "fieldname": "fab_background_dark",
+   "fieldtype": "Color",
+   "label": "FAB Background",
+   "default": "#2b2b2b"
+  },
+  {
+   "fieldname": "fab_icon_color_dark",
+   "fieldtype": "Color",
+   "label": "FAB Icon Color",
+   "default": "#ffffff"
+  },
+  {
+   "fieldname": "panel_background_dark",
+   "fieldtype": "Color",
+   "label": "Panel Background",
+   "default": "#1e1e1e"
+  },
+  {
+   "fieldname": "panel_text_color_dark",
+   "fieldtype": "Color",
+   "label": "Panel Text Color",
+   "default": "#f5f5f5"
+  },
+  {
+   "fieldname": "column_break_appearance_dark",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "panel_header_background_dark",
+   "fieldtype": "Color",
+   "label": "Panel Header Background",
+   "description": "Blank = same as Panel Background."
+  },
+  {
+   "fieldname": "panel_border_color_dark",
+   "fieldtype": "Color",
+   "label": "Panel Border Color",
+   "default": "#3a3a3a"
+  },
+  {
+   "fieldname": "panel_shadow_dark",
+   "fieldtype": "Select",
+   "label": "Panel Shadow",
+   "options": "None\nSmall\nMedium\nLarge",
+   "default": "Medium"
+  },
+  {
+   "fieldname": "tab_shape",
+   "fieldtype": "Tab Break",
+   "label": "Shape & Typography"
+  },
+  {
+   "fieldname": "fab_size",
+   "fieldtype": "Int",
+   "label": "FAB Size (px)",
+   "default": "40"
+  },
+  {
+   "fieldname": "fab_radius",
+   "fieldtype": "Int",
+   "label": "FAB Radius (%)",
+   "default": "50",
+   "description": "50 = circle (today's shape). Lower values make it a rounded square."
+  },
+  {
+   "fieldname": "panel_radius",
+   "fieldtype": "Int",
+   "label": "Panel Radius (px)",
+   "default": "10"
+  },
+  {
+   "fieldname": "tab_height",
+   "fieldtype": "Int",
+   "label": "Tab Strip Height (px)",
+   "default": "36"
+  },
+  {
+   "fieldname": "tab_radius",
+   "fieldtype": "Int",
+   "label": "Tab Radius (px)",
+   "default": "6"
+  },
+  {
+   "fieldname": "header_height",
+   "fieldtype": "Int",
+   "label": "Panel Header Height (px)",
+   "default": "48"
+  },
+  {
+   "fieldname": "font_family",
+   "fieldtype": "Select",
+   "label": "Font Family",
+   "options": "Default (System Font)\nInter\nRoboto\nOpen Sans\nLato\nPoppins\nSource Sans 3\nNunito\nWork Sans\nIBM Plex Sans\nMontserrat\nRaleway\nMerriweather\nDM Sans",
+   "default": "Default (System Font)",
+   "description": "Font used by the Customize Desk toolbar (FAB + panel) only — independent of the active Desk theme's own font. Same curated list as Origen Desk Theme's Font Family, shared between Light and Dark."
+  },
+  {
+   "fieldname": "tab_advanced",
+   "fieldtype": "Tab Break",
+   "label": "Advanced"
+  },
+  {
+   "fieldname": "section_break_advanced_html",
+   "fieldtype": "Section Break",
+   "label": "Custom Body HTML"
+  },
+  {
+   "fieldname": "custom_html",
+   "fieldtype": "Code",
+   "label": "Custom Body HTML",
+   "options": "HTML",
+   "description": "Optional. Wraps the generated tab strip and tab content — the panel's drag-handle header and Reset/Cancel/Save footer are always the app's own and are never affected by this field. Include the exact comment <!-- odk:sections --> where the generated tabs should be inserted; if omitted, the generated tabs are appended after your markup. Restricted to users who can customize Desk — same trust level as a Client Script."
+  },
+  {
+   "fieldname": "section_break_advanced_light",
+   "fieldtype": "Section Break",
+   "label": "Advanced — Light Theme",
+   "collapsible": 1,
+   "description": "Applies only while Frappe's own theme is Light. Independent of the Dark section below — nothing here carries over when Frappe switches to Dark."
+  },
+  {
+   "fieldname": "page_route_light",
+   "fieldtype": "Data",
+   "label": "Page Route (Light)",
+   "description": "Route the Light 'Page Specific' CSS and JS below apply to (e.g. \"form/sales invoice\", \"list/task\"). End with * to match a route prefix. Shared by both Page Specific CSS and Page Specific JS in this Light section. Leave blank to disable both."
+  },
+  {
+   "fieldname": "custom_css_global_light",
+   "fieldtype": "Code",
+   "label": "Global CSS (Light)",
+   "options": "CSS",
+   "description": "Applied on every Desk page while the toolbar is active AND Frappe's theme is Light. This is NOT automatically scoped to the toolbar — prefix your selectors with .odk-panel / .odk-customize-toggle if you only want to affect the Customize Desk toolbar, otherwise an unscoped rule can affect any page of Desk."
+  },
+  {
+   "fieldname": "custom_css_page_light",
+   "fieldtype": "Code",
+   "label": "Page Specific CSS (Light)",
+   "options": "CSS",
+   "description": "Same scoping caveat as Global CSS (Light). Applied only while Frappe is Light AND the current page matches Page Route (Light) above."
+  },
+  {
+   "fieldname": "custom_js_global_light",
+   "fieldtype": "Code",
+   "label": "Global JS (Light)",
+   "options": "JS",
+   "description": "Runs once each time the Customize Desk panel renders (open, Save, Reset, Preview) while Frappe is Light — on every Desk page, but NOT on ordinary Desk page load, and NOT when Frappe is Dark. Trusted, unsandboxed execution with full DOM access — same trust level as a Client Script. Restricted to users who can customize Desk."
+  },
+  {
+   "fieldname": "custom_js_page_light",
+   "fieldtype": "Code",
+   "label": "Page Specific JS (Light)",
+   "options": "JS",
+   "description": "Same lifecycle as Global JS (Light), only executed while the current page also matches Page Route (Light) above."
+  },
+  {
+   "fieldname": "section_break_advanced_dark",
+   "fieldtype": "Section Break",
+   "label": "Advanced — Dark Theme",
+   "collapsible": 1,
+   "description": "Applies only while Frappe's own theme is Dark. Independent of the Light section above — nothing here carries over when Frappe switches to Light."
+  },
+  {
+   "fieldname": "page_route_dark",
+   "fieldtype": "Data",
+   "label": "Page Route (Dark)",
+   "description": "Route the Dark 'Page Specific' CSS and JS below apply to. Same syntax as Page Route (Light) — end with * for a prefix match. Shared by both Page Specific CSS and Page Specific JS in this Dark section."
+  },
+  {
+   "fieldname": "custom_css_global_dark",
+   "fieldtype": "Code",
+   "label": "Global CSS (Dark)",
+   "options": "CSS",
+   "description": "Applied on every Desk page while the toolbar is active AND Frappe's theme is Dark. Not automatically scoped to the toolbar — see Global CSS (Light)'s description."
+  },
+  {
+   "fieldname": "custom_css_page_dark",
+   "fieldtype": "Code",
+   "label": "Page Specific CSS (Dark)",
+   "options": "CSS",
+   "description": "Applied only while Frappe is Dark AND the current page matches Page Route (Dark) above."
+  },
+  {
+   "fieldname": "custom_js_global_dark",
+   "fieldtype": "Code",
+   "label": "Global JS (Dark)",
+   "options": "JS",
+   "description": "Runs once each time the Customize Desk panel renders while Frappe is Dark — never while Frappe is Light. Same trust level as Global JS (Light)."
+  },
+  {
+   "fieldname": "custom_js_page_dark",
+   "fieldtype": "Code",
+   "label": "Page Specific JS (Dark)",
+   "options": "JS",
+   "description": "Same lifecycle as Global JS (Dark), only executed while the current page also matches Page Route (Dark) above."
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-09-19 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Origen Desk Kit",
+ "name": "Origen Theme Toolbar",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

@@ -33,6 +33,15 @@ extend_bootinfo = [
 	"origen_desk_kit.boot.extend_bootinfo",
 ]
 
+# Install
+# ------------------
+# Runs once, at fresh app install only (bench install-app) — never on
+# bench migrate for an already-installed site. Seeds a sensible default for
+# Origen Desk Kit Settings.allowed_roles so a fresh install isn't
+# Administrator-only by default, without ever touching an existing site's
+# already-configured (including intentionally-empty) roles.
+after_install = "origen_desk_kit.install.after_install"
+
 # Document Events
 # ---------------
 doc_events = {
@@ -42,5 +51,8 @@ doc_events = {
 	},
 	"Origen Desk Kit Settings": {
 		"on_update": "origen_desk_kit.origen_desk_kit.doctype.origen_desk_kit_settings.origen_desk_kit_settings.on_update",
+	},
+	"Origen Theme Toolbar": {
+		"on_update": "origen_desk_kit.origen_desk_kit.doctype.origen_theme_toolbar.origen_theme_toolbar.on_update",
 	},
 }

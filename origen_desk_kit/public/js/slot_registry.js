@@ -94,7 +94,11 @@ origen_desk_kit.SLOT_REGISTRY = {
 		label: "Sidebar",
 		supports: ["visibility", "width"],
 		kind: "single",
-		find: () => _first([".body-sidebar", ".desk-sidebar", ".layout-side-section"]),
+		// .layout-side-section is deliberately excluded: Frappe reuses that class
+		// for the left list/report filter panel and the right-hand Form sidebar
+		// (see origen_desk_kit.bundle.css's Sidebar comment), so it's never a safe
+		// fallback for "the workspace sidebar."
+		find: () => _first([".body-sidebar", ".desk-sidebar"]),
 	},
 };
 

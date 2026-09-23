@@ -11,7 +11,9 @@
   "accent_color",
   "column_break_colors",
   "navbar_background",
+  "navbar_text_color",
   "sidebar_background",
+  "sidebar_text_color",
   "page_background",
   "text_color",
   "section_break_status_colors",
@@ -24,12 +26,14 @@
   "favicon",
   "section_break_typography",
   "font_family",
+  "font_size",
   "column_break_typography",
   "density",
   "section_break_layout",
   "layout_config",
   "section_break_advanced",
-  "custom_css"
+  "custom_css",
+  "custom_js"
  ],
  "fields": [
   {
@@ -65,9 +69,21 @@
    "label": "Navbar Background"
   },
   {
+   "fieldname": "navbar_text_color",
+   "fieldtype": "Color",
+   "label": "Navbar Text Color",
+   "description": "Optional. Text/icon color for the navbar and every page's header bar. Leave blank to auto-pick readable text (black or white) from Navbar Background — set explicitly only if the auto choice isn't right for your colors."
+  },
+  {
    "fieldname": "sidebar_background",
    "fieldtype": "Color",
    "label": "Sidebar Background"
+  },
+  {
+   "fieldname": "sidebar_text_color",
+   "fieldtype": "Color",
+   "label": "Sidebar Text Color",
+   "description": "Optional. Text color for workspace sidebar links specifically. Leave blank to auto-pick readable text (black or white) from Sidebar Background — set explicitly only if the auto choice isn't right for your colors."
   },
   {
    "fieldname": "page_background",
@@ -77,7 +93,8 @@
   {
    "fieldname": "text_color",
    "fieldtype": "Color",
-   "label": "Text Color"
+   "label": "Text Color",
+   "description": "Optional. Leave blank to auto-pick readable text (black or white) from Page Background once Page Background is set — set explicitly to pin an exact color instead."
   },
   {
    "fieldname": "section_break_status_colors",
@@ -129,8 +146,16 @@
    "fieldname": "font_family",
    "fieldtype": "Select",
    "label": "Font Family",
-   "options": "Default (System Font)\nInter\nRoboto\nOpen Sans\nLato\nPoppins\nSource Sans 3\nNunito\nWork Sans\nIBM Plex Sans",
+   "options": "Default (System Font)\nInter\nRoboto\nOpen Sans\nLato\nPoppins\nSource Sans 3\nNunito\nWork Sans\nIBM Plex Sans\nMontserrat\nRaleway\nMerriweather\nDM Sans",
    "default": "Default (System Font)"
+  },
+  {
+   "fieldname": "font_size",
+   "fieldtype": "Select",
+   "label": "Base Font Size",
+   "options": "Default (14px)\n12px\n13px\n14px\n15px\n16px\n17px\n18px",
+   "default": "Default (14px)",
+   "description": "Fixed list of verified-safe sizes rather than free entry — an arbitrary value could break Desk layout."
   },
   {
    "fieldname": "column_break_typography",
@@ -164,9 +189,16 @@
   {
    "fieldname": "custom_css",
    "fieldtype": "Code",
-   "label": "Custom CSS",
+   "label": "Custom CSS (All Pages)",
    "options": "CSS",
    "description": "Applied on every Desk page while this theme is active. Scope rules with an .odk-theme ancestor selector where practical. Restricted to users who can customize Desk (Administrator plus any Allowed Roles) — same trust level as Client Script."
+  },
+  {
+   "fieldname": "custom_js",
+   "fieldtype": "Code",
+   "label": "Custom JavaScript (All Pages)",
+   "options": "JS",
+   "description": "Executed once, on every Desk page, while this theme is active — trusted administrator code execution, the same trust level as a Frappe Client Script (full DOM access, frappe.call, fetch, etc). Runs once at page boot, never re-run on theme/dark-mode changes. Restricted to users who can customize Desk (Administrator plus any Allowed Roles)."
   }
  ],
  "index_web_pages_for_search": 1,

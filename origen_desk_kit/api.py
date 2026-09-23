@@ -25,15 +25,17 @@ COLOR_FIELDS = (
 	"primary_color",
 	"accent_color",
 	"navbar_background",
+	"navbar_text_color",
 	"sidebar_background",
+	"sidebar_text_color",
 	"page_background",
 	"text_color",
 	"success_color",
 	"warning_color",
 	"danger_color",
 )
-EDITABLE_FIELDS = (*COLOR_FIELDS, "font_family", "density", "custom_css")
-EXPORT_FIELDS = (*COLOR_FIELDS, "font_family", "density", "custom_css")
+EDITABLE_FIELDS = (*COLOR_FIELDS, "font_family", "font_size", "density", "custom_css", "custom_js")
+EXPORT_FIELDS = (*COLOR_FIELDS, "font_family", "font_size", "density", "custom_css", "custom_js")
 IMAGE_FIELDS = ("logo", "logo_dark", "favicon")
 
 
@@ -54,9 +56,31 @@ def reset_theme_to_defaults(theme: str):
 	for field in COLOR_FIELDS:
 		doc.set(field, None)
 	doc.font_family = "Default (System Font)"
+	doc.font_size = "Default (14px)"
 	doc.density = "Comfortable"
 	doc.custom_css = None
+	doc.custom_js = None
 	doc.layout_config = json.dumps(DEFAULT_LAYOUT_CONFIG)
+	doc.save()
+	return {"config_version": get_config_version()}
+
+
+@frappe.whitelist()
+def reset_toolbar_to_defaults():
+	"""Restores Origen Theme Toolbar to its shipped defaults. Reuses field
+	metadata defaults rather than a hand-written dict, so it can never drift
+	out of sync with the DocType JSON as fields are added later.
+	"""
+	check_customize_permission()
+	doc = frappe.get_single("Origen Theme Toolbar")
+	meta = frappe.get_meta("Origen Theme Toolbar")
+	skip_fieldtypes = ("Section Break", "Column Break", "Tab Break")
+	for df in meta.fields:
+		if df.fieldname == "sections" or df.fieldtype in skip_fieldtypes:
+			continue
+		doc.set(df.fieldname, df.default)
+	# Cleared, then re-seeded by validate()'s self-heal (_seed_missing_sections).
+	doc.set("sections", [])
 	doc.save()
 	return {"config_version": get_config_version()}
 

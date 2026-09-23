@@ -38,6 +38,7 @@
    "fieldtype": "Table MultiSelect",
    "label": "Allowed Roles",
    "options": "Origen Desk Kit Role",
+   "default": "[{\"role\":\"System Manager\"}]",
    "description": "Roles allowed to open the Customize Desk editor and manage themes. The Administrator always has access and must not be listed here. Leave empty to restrict customization to the Administrator alone."
   },
   {

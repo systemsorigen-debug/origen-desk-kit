@@ -12,7 +12,7 @@ would silently skip whatever v2 was supposed to do to old records.
 
 import copy
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Navbar item keys match slot_registry.js. Defaults reflect what actually exists
 # on Frappe 16 (verified against a live Desk session): search, notifications,
@@ -34,6 +34,10 @@ DEFAULT_LAYOUT_CONFIG = {
 	"slots": copy.deepcopy(_SLOT_DEFAULTS),
 	# v2: per-element styling rules written by the Customize Desk element picker.
 	"element_rules": [],
+	# v3: per-route "Current Page" CSS/JS, keyed by get_odk_route_key(). At most
+	# one {css, js} entry per route — a flat map, not a list-with-ids like
+	# element_rules, since "current page" only ever means one block per route.
+	"page_styles": {},
 }
 
 KNOWN_SLOTS = tuple(_SLOT_DEFAULTS.keys())
@@ -62,10 +66,20 @@ def _migrate_v1_to_v2(data: dict) -> dict:
 	return migrated
 
 
+def _migrate_v2_to_v3(data: dict) -> dict:
+	"""v2 -> v3: introduce page_styles (per-route "Current Page" CSS/JS)."""
+	migrated = copy.deepcopy(data)
+	styles = migrated.get("page_styles")
+	migrated["page_styles"] = styles if isinstance(styles, dict) else {}
+	migrated["schema_version"] = 3
+	return migrated
+
+
 # Keyed by the version being migrated FROM.
 MIGRATIONS = {
 	0: _migrate_v0_to_v1,
 	1: _migrate_v1_to_v2,
+	2: _migrate_v2_to_v3,
 }
 
 
@@ -90,8 +104,10 @@ def migrate_layout_config(data: dict | None) -> dict:
 		version = data.get("schema_version", version + 1)
 
 	data["schema_version"] = SCHEMA_VERSION
-	# Defensive: a theme written by a future/altered client could carry a v2 marker
-	# without the key. Never hand the renderer a missing element_rules.
+	# Defensive: a theme written by a future/altered client could carry a v3 marker
+	# without these keys. Never hand the renderer a missing element_rules/page_styles.
 	if not isinstance(data.get("element_rules"), list):
 		data["element_rules"] = []
+	if not isinstance(data.get("page_styles"), dict):
+		data["page_styles"] = {}
 	return data

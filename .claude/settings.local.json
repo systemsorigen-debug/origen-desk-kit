@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls \"//wsl.localhost/Ubuntu/home/lucky/frappe-bench/apps/origen_desk_kit/origen_desk_kit/public/dist\" 2>&1)",
+      "Read(///wsl.localhost/Ubuntu/home/lucky/frappe-bench/apps/origen_desk_kit/origen_desk_kit/public/**)",
+      "PowerShell(wsl.exe -d Ubuntu -e bash /home/lucky/frappe-bench/apps/origen_desk_kit/_run_inspect3.sh)",
+      "PowerShell(wsl.exe -d Ubuntu -e bash -lc \"cd /home/lucky/frappe-bench && python3 -m py_compile apps/origen_desk_kit/origen_desk_kit/patches/migrate_toolbar_advanced_fields_to_light.py apps/origen_desk_kit/origen_desk_kit/boot.py && echo PYOK\")",
+      "PowerShell(wsl.exe -d Ubuntu -e bash /home/lucky/frappe-bench/apps/origen_desk_kit/_build.sh)",
+      "Bash(rm -f /tmp/test_force_important.js)",
+      "Bash(cd /home/lucky/frappe-bench 2>/dev/null && ls sites | grep -v assets | grep -v apps.txt | grep -v common_site_config)",
+      "Read(///wsl.localhost/Ubuntu/home/lucky/**)",
+      "Bash(ls \"//wsl.localhost/Ubuntu/home/lucky/frappe-bench/sites\" 2>&1)",
+      "Read(///wsl.localhost/Ubuntu/home/lucky/frappe-bench/**)"
+    ],
+    "additionalDirectories": [
+      "\\tmp"
+    ]
+  }
+}
