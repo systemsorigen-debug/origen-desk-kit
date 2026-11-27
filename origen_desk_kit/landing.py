@@ -11,7 +11,7 @@ import frappe
 # First match wins, so list the most specific role first.
 ROLE_LANDING = (
 	("Interviewer", "/desk/interviewer-dashboard"),
-	("Counseller", "/desk/counsellor-dashboard"),
+	("Counsellor", "/desk/counsellor-dashboard"),
 )
 
 ADMIN_ROLES = {"System Manager", "Administrator", "Admin", "Super Admin"}

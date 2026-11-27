@@ -383,3 +383,17 @@ $(document).ready(() => {
 		frappe.router.on("change", () => origen_desk_kit.stamp_route());
 	}
 });
+
+/*
+ * Dashboard-only roles land on their dashboard even when the login URL carried
+ * redirect-to=/desk (Frappe prefers that param over the server's home_page).
+ * Only fires when the user is on the bare desk/home route.
+ */
+$(document).on("startup", () => {
+	const path = frappe.boot && frappe.boot.odk && frappe.boot.odk.landing_path;
+	if (!path) return;
+	const here = window.location.pathname.replace(/\/+$/, "");
+	if (here === "/desk" || here === "/app" || here === "/desk/desktop" || here === "/app/home") {
+		window.location.replace(path);
+	}
+});
