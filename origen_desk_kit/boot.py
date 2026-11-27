@@ -76,3 +76,6 @@ def get_odk_boot_data() -> dict:
 
 def extend_bootinfo(bootinfo):
 	bootinfo["odk"] = get_odk_boot_data()
+	from origen_desk_kit.landing import get_landing_path
+
+	bootinfo["odk"]["landing_path"] = get_landing_path()

@@ -33,6 +33,12 @@ extend_bootinfo = [
 	"origen_desk_kit.boot.extend_bootinfo",
 ]
 
+# Login
+# ------------------
+on_session_creation = [
+	"origen_desk_kit.landing.on_session_creation",
+]
+
 # Document Events
 # ---------------
 doc_events = {
